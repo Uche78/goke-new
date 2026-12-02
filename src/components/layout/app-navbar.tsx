@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { CreditBalance } from "@/components/app/credit-balance";
+import { WorkspaceLinks, type WorkspaceLink } from "@/components/layout/workspace-links";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -18,7 +19,7 @@ const NAV_ITEMS = [
   { href: "/profile", label: "Profile", icon: User },
 ];
 
-export function AppNavbar() {
+export function AppNavbar({ workspaceLinks = [] }: { workspaceLinks?: WorkspaceLink[] }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -62,6 +63,7 @@ export function AppNavbar() {
             );
           })}
           <div className="pt-2 border-t border-border space-y-2">
+            <WorkspaceLinks links={workspaceLinks} onNavigate={() => setOpen(false)} />
             <CreditBalance />
             <button
               onClick={handleSignOut}

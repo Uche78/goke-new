@@ -22,6 +22,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { LinkedInButton } from "./linkedin-button";
 import { createClient } from "@/lib/supabase/client";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 const schema = z.object({
   email: z.email("Please enter a valid email"),
@@ -33,14 +34,18 @@ type FormData = z.infer<typeof schema>;
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
+  const requestedRedirect = safeRedirectPath(searchParams.get("redirectTo"));
+  const redirectTo = requestedRedirect ?? "/dashboard";
   const [loading, setLoading] = useState(false);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: searchParams.get("email") ?? "" },
+  });
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
@@ -70,7 +75,7 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <LinkedInButton mode="signin" />
+        <LinkedInButton mode="signin" next={requestedRedirect} />
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
@@ -133,7 +138,7 @@ export function LoginForm() {
         <p className="text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
           <Link
-            href="/signup"
+            href={requestedRedirect ? `/signup?redirectTo=${encodeURIComponent(requestedRedirect)}` : "/signup"}
             className="font-medium text-primary hover:underline"
           >
             Sign up for free

@@ -99,5 +99,82 @@ export interface InterviewPrep {
   created_at: string;
 }
 
+// ─── Organizations (B2B) ──────────────────────────────────────────────────────
+
+export type OrgRole = "owner" | "admin";
+export type OrgStatus = "active" | "suspended";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  brand_color: string | null;
+  status: OrgStatus;
+  admin_seat_limit: number;
+  clients_per_admin_limit: number;
+  monthly_credit_allowance: number;
+  credit_balance: number;
+  credits_reset_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrganizationMember {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  role: OrgRole;
+  created_at: string;
+}
+
+export interface OrganizationInvite {
+  id: string;
+  organization_id: string;
+  email: string;
+  first_name: string | null;
+  last_name: string | null;
+  role: OrgRole;
+  token_hash: string;
+  invited_by: string | null;
+  expires_at: string;
+  accepted_at: string | null;
+  accepted_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface Client {
+  id: string;
+  organization_id: string;
+  assigned_admin_id: string;
+  first_name: string;
+  last_name: string | null;
+  email: string | null;
+  phone: string | null;
+  country_of_origin: string | null;
+  current_location: string | null;
+  target_role: string | null;
+  notes: string | null;
+  status: "active" | "archived";
+  archived_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrgCreditLedgerEntry {
+  id: string;
+  organization_id: string;
+  amount: number;
+  balance_after: number;
+  type: "usage" | "monthly_reset" | "top_up" | "adjustment";
+  tool: string | null;
+  client_id: string | null;
+  actor_id: string | null;
+  note: string | null;
+  created_at: string;
+}
+
 // Keep Database export for backward compatibility — will be replaced by generated types
 export type Database = Record<string, unknown>;

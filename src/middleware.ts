@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 const AUTH_ROUTES = ["/login", "/signup", "/forgot-password"];
 const PROTECTED_ROUTES = [
@@ -9,7 +10,13 @@ const PROTECTED_ROUTES = [
   "/career-plan",
   "/resume-optimizer",
   "/interview-prep",
+  "/org",
+  "/platform",
 ];
+
+// Org workspace and platform console don't need the personal onboarding flow
+const ORG_ROUTES = ["/org", "/platform"];
+
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -44,7 +51,8 @@ export async function middleware(request: NextRequest) {
 
   // Redirect authenticated users away from auth pages
   if (AUTH_ROUTES.some((r) => path.startsWith(r)) && user) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    const next = safeRedirectPath(request.nextUrl.searchParams.get("redirectTo")) ?? "/dashboard";
+    return NextResponse.redirect(new URL(next, request.url));
   }
 
   // Redirect unauthenticated users away from protected pages
@@ -54,10 +62,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Onboarding guard — redirect to /onboarding if not completed
+  // Onboarding guard — redirect to /onboarding if not completed.
+  // Org members who never did personal onboarding go to their org workspace instead.
   if (
     user &&
     PROTECTED_ROUTES.some((r) => path.startsWith(r)) &&
+    !ORG_ROUTES.some((r) => path.startsWith(r)) &&
     path !== "/onboarding"
   ) {
     const { data: profile } = await supabase
@@ -67,7 +77,12 @@ export async function middleware(request: NextRequest) {
       .single();
 
     if (profile && !profile.onboarding_completed) {
-      return NextResponse.redirect(new URL("/onboarding", request.url));
+      const { count } = await supabase
+        .from("organization_members")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+      const target = count ? "/org" : "/onboarding";
+      return NextResponse.redirect(new URL(target, request.url));
     }
   }
 

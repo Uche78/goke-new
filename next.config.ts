@@ -9,6 +9,10 @@ const withBundleAnalyzer = bundleAnalyzer({
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   serverExternalPackages: ["pdf-parse", "mammoth", "cheerio"],
+  experimental: {
+    // Org logo uploads (max 1 MB) go through a server action
+    serverActions: { bodySizeLimit: "2mb" },
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "*.supabase.co" },

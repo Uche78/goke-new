@@ -1,0 +1,113 @@
+import type { Metadata } from "next";
+import { format } from "date-fns";
+import { Coins, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { canManageMembers, requireOrgAccess } from "@/lib/org/access";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+
+export const metadata: Metadata = { title: "Overview" };
+
+export default async function OrgOverviewPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const access = await requireOrgAccess(slug);
+  const { org } = access;
+  const admin = createAdminClient();
+  const isManager = canManageMembers(access);
+
+  const [{ count: adminCount }, { count: orgActiveClients }, { count: myActiveClients }] = await Promise.all([
+    admin
+      .from("organization_members")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.id)
+      .eq("role", "admin"),
+    admin
+      .from("clients")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.id)
+      .eq("status", "active"),
+    admin
+      .from("clients")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.id)
+      .eq("assigned_admin_id", access.userId)
+      .eq("status", "active"),
+  ]);
+
+  const creditsUsedPct =
+    org.monthly_credit_allowance > 0
+      ? Math.min(100, Math.round(((org.monthly_credit_allowance - org.credit_balance) / org.monthly_credit_allowance) * 100))
+      : 0;
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold">{org.name}</h1>
+        <p className="text-muted-foreground mt-1">
+          {isManager
+            ? "An overview of your organization's admins, clients and credits."
+            : "An overview of your clients and your organization's credits."}
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {access.role === "admin" && (
+          <StatCard
+            icon={UserCheck}
+            label="Your active clients"
+            value={myActiveClients ?? 0}
+            limit={org.clients_per_admin_limit}
+          />
+        )}
+        {isManager && (
+          <>
+            <StatCard icon={Users} label="Admin seats used" value={adminCount ?? 0} limit={org.admin_seat_limit} />
+            <StatCard icon={UserCheck} label="Active clients across the org" value={orgActiveClients ?? 0} />
+          </>
+        )}
+        <Card>
+          <CardContent className="space-y-3 py-5">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Coins size={16} className="text-accent" />
+              Credits remaining this month
+            </div>
+            <p className="text-2xl font-semibold">
+              {org.credit_balance.toLocaleString()}
+              <span className="text-base font-normal text-muted-foreground">
+                {" "}
+                / {org.monthly_credit_allowance.toLocaleString()}
+              </span>
+            </p>
+            <Progress value={creditsUsedPct} />
+            {org.credits_reset_at && (
+              <p className="text-xs text-muted-foreground">
+                Resets to {org.monthly_credit_allowance.toLocaleString()} on{" "}
+                {format(new Date(org.credits_reset_at), "MMMM d, yyyy")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, limit }: { icon: LucideIcon; label: string; value: number; limit?: number }) {
+  return (
+    <Card>
+      <CardContent className="space-y-3 py-5">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Icon size={16} className="text-accent" />
+          {label}
+        </div>
+        <p className="text-2xl font-semibold">
+          {value.toLocaleString()}
+          {limit !== undefined && (
+            <span className="text-base font-normal text-muted-foreground"> / {limit.toLocaleString()}</span>
+          )}
+        </p>
+        {limit !== undefined && <Progress value={Math.min(100, Math.round((value / limit) * 100))} />}
+      </CardContent>
+    </Card>
+  );
+}

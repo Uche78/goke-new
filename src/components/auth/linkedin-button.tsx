@@ -6,9 +6,11 @@ import { createClient } from "@/lib/supabase/client";
 
 interface LinkedInButtonProps {
   mode: "signin" | "signup";
+  /** Same-site path to land on after sign-in */
+  next?: string | null;
 }
 
-export function LinkedInButton({ mode }: LinkedInButtonProps) {
+export function LinkedInButton({ mode, next }: LinkedInButtonProps) {
   const [loading, setLoading] = useState(false);
 
   const handleLinkedIn = async () => {
@@ -17,7 +19,7 @@ export function LinkedInButton({ mode }: LinkedInButtonProps) {
     await supabase.auth.signInWithOAuth({
       provider: "linkedin_oidc",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ""}`,
         scopes: "openid profile email",
       },
     });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,6 +22,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { LinkedInButton } from "./linkedin-button";
 import { createClient } from "@/lib/supabase/client";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 const schema = z
   .object({
@@ -38,13 +39,18 @@ type FormData = z.infer<typeof schema>;
 
 export function SignupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
   const [loading, setLoading] = useState(false);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: searchParams.get("email") ?? "" },
+  });
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
@@ -53,7 +59,7 @@ export function SignupForm() {
       email: data.email,
       password: data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: `${window.location.origin}/auth/callback${redirectTo ? `?next=${encodeURIComponent(redirectTo)}` : ""}`,
       },
     });
 
@@ -64,7 +70,7 @@ export function SignupForm() {
     }
 
     toast.success("Check your email to confirm your account!");
-    router.push("/login");
+    router.push(redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login");
   };
 
   return (
@@ -77,7 +83,7 @@ export function SignupForm() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <LinkedInButton mode="signup" />
+        <LinkedInButton mode="signup" next={redirectTo} />
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
@@ -160,7 +166,7 @@ export function SignupForm() {
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login"}
             className="font-medium text-primary hover:underline"
           >
             Sign in
