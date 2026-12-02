@@ -59,6 +59,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ s
           <p className="text-sm text-muted-foreground mt-1">
             {isManager && <>Assigned to {assignedAdmin?.name ?? "an admin who has left"} · </>}
             Added {formatDistanceToNow(new Date(client.created_at), { addSuffix: true })}
+            {client.source === "intake" && " via intake form"}
+            {client.source === "import" && " by CSV import"}
             {client.archived_at && <> · archived {format(new Date(client.archived_at), "MMM d, yyyy")}</>}
           </p>
         </div>

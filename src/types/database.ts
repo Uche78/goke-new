@@ -159,6 +159,7 @@ export interface Client {
   status: "active" | "archived";
   archived_at: string | null;
   created_by: string | null;
+  source: "manual" | "import" | "intake";
   created_at: string;
   updated_at: string;
 }

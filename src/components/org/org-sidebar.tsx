@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, LayoutDashboard, LogOut, Menu, Shield, User, UserCog, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, LayoutDashboard, Link2, LogOut, Menu, Shield, User, UserCog, Users, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 
@@ -35,6 +35,7 @@ export function OrgSidebar(props: Props) {
   const items: NavItem[] = [
     { href: base, label: "Overview", icon: LayoutDashboard, exact: true },
     { href: `${base}/clients`, label: canManageMembers ? "All clients" : "My clients", icon: Users },
+    { href: `${base}/intake`, label: "Intake links", icon: Link2 },
     ...(canManageMembers
       ? [
           { href: `${base}/admins`, label: "Admins", icon: UserCog },

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { ChevronLeft, ChevronRight, Plus, Search, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileUp, Plus, Search, UserRound } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManageMembers, isOrgWritable, requireOrgAccess } from "@/lib/org/access";
 import { clientDisplayName, getAdminsWithLoad } from "@/lib/org/clients";
@@ -93,10 +93,25 @@ export default async function ClientsPage({
           </p>
         </div>
         {writable && (isAdmin || isManager) && (
-          <ButtonLink href={`/org/${slug}/clients/new`} size="sm" className={atLimit ? "pointer-events-none opacity-50" : ""}>
-            <Plus size={14} className="mr-1.5" />
-            Add client
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href={`/org/${slug}/clients/resumes`} variant="outline" size="sm">
+              <FileUp size={14} className="mr-1.5" />
+              Upload resumes
+            </ButtonLink>
+            <ButtonLink
+              href={`/org/${slug}/clients/import`}
+              variant="outline"
+              size="sm"
+              className={atLimit ? "pointer-events-none opacity-50" : ""}
+            >
+              <FileSpreadsheet size={14} className="mr-1.5" />
+              Import CSV
+            </ButtonLink>
+            <ButtonLink href={`/org/${slug}/clients/new`} size="sm" className={atLimit ? "pointer-events-none opacity-50" : ""}>
+              <Plus size={14} className="mr-1.5" />
+              Add client
+            </ButtonLink>
+          </div>
         )}
       </div>
 

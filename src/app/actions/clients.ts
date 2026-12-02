@@ -6,137 +6,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { canManageMembers, getOrgAccessById, getSessionUser, isOrgWritable } from "@/lib/org/access";
 import { getClientAccess, type ClientAccess } from "@/lib/org/clients";
 import { extractClientDetails, type ExtractedClientDetails } from "@/lib/org/extract-client-details";
-import { extractTextFromDocx, extractTextFromPDF } from "@/lib/pdf/parse-resume";
+import { clientFieldsToRow, readClientFields } from "@/lib/org/client-fields";
+import { readResume, saveClientResume } from "@/lib/org/client-resume";
 import { friendlyDbError, type ActionResult } from "@/lib/org/errors";
 
 const FORBIDDEN = { ok: false as const, error: "You don't have permission to do that." };
 const SUSPENDED = { ok: false as const, error: "This organization is suspended. Contact Goke to reactivate it." };
-
-// ─── Validation ───────────────────────────────────────────────────────────────
-
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .optional()
-    .transform((v) => v || null);
-
-const clientFieldsSchema = z.object({
-  firstName: z.string().trim().min(1, "First name is required").max(80),
-  lastName: optionalText(80),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .max(200)
-    .optional()
-    .transform((v) => v || null)
-    .refine((v) => v === null || z.email().safeParse(v).success, "Enter a valid email"),
-  phone: optionalText(40),
-  countryOfOrigin: optionalText(80),
-  currentLocation: optionalText(120),
-  targetRole: optionalText(120),
-  notes: optionalText(2000),
-});
-
-function readFields(formData: FormData) {
-  const get = (k: string) => {
-    const v = formData.get(k);
-    return typeof v === "string" ? v : undefined;
-  };
-  return clientFieldsSchema.safeParse({
-    firstName: get("firstName") ?? "",
-    lastName: get("lastName"),
-    email: get("email"),
-    phone: get("phone"),
-    countryOfOrigin: get("countryOfOrigin"),
-    currentLocation: get("currentLocation"),
-    targetRole: get("targetRole"),
-    notes: get("notes"),
-  });
-}
-
-const toRow = (v: z.infer<typeof clientFieldsSchema>) => ({
-  first_name: v.firstName,
-  last_name: v.lastName,
-  email: v.email,
-  phone: v.phone,
-  country_of_origin: v.countryOfOrigin,
-  current_location: v.currentLocation,
-  target_role: v.targetRole,
-  notes: v.notes,
-});
-
-// ─── Resume files ─────────────────────────────────────────────────────────────
-
-const RESUME_TYPES: Record<string, string> = {
-  "application/pdf": "pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-};
-const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-
-type ResumeFile = { file: File; buffer: ArrayBuffer; text: string; ext: string };
-
-/** Validates and reads an uploaded resume. Returns null when no file was sent. */
-async function readResume(formData: FormData): Promise<ResumeFile | null | { error: string }> {
-  const file = formData.get("resume");
-  if (!(file instanceof File) || file.size === 0) return null;
-
-  const ext = RESUME_TYPES[file.type];
-  if (!ext) return { error: "Resume must be a PDF or DOCX file." };
-  if (file.size > MAX_RESUME_BYTES) return { error: "Resume must be under 5 MB." };
-
-  const buffer = await file.arrayBuffer();
-  try {
-    // pdf-parse may detach the buffer — parse a copy
-    const copy = buffer.slice(0);
-    const text = ext === "pdf" ? await extractTextFromPDF(copy) : await extractTextFromDocx(copy);
-    return { file, buffer, text, ext };
-  } catch {
-    return { error: "Couldn't read that file. Make sure it's a valid PDF or DOCX." };
-  }
-}
-
-/** Stores a client's resume, replacing any previous one. */
-async function saveClientResume(
-  resume: ResumeFile,
-  clientId: string,
-  orgId: string,
-  actorId: string
-): Promise<string | null> {
-  const admin = createAdminClient();
-  const storagePath = `org/${orgId}/clients/${clientId}/${crypto.randomUUID()}.${resume.ext}`;
-
-  const { error: uploadError } = await admin.storage
-    .from("resumes")
-    .upload(storagePath, resume.buffer, { contentType: resume.file.type, upsert: false });
-  if (uploadError) {
-    console.error("Client resume upload error:", uploadError);
-    return "Couldn't store the resume. Please try again.";
-  }
-
-  const { data: previous } = await admin.from("resumes").select("id, storage_path").eq("client_id", clientId);
-
-  const { error: dbError } = await admin.from("resumes").insert({
-    user_id: actorId,
-    client_id: clientId,
-    organization_id: orgId,
-    file_url: "", // files are served through short-lived signed URLs on demand
-    file_name: resume.file.name.slice(0, 200),
-    storage_path: storagePath,
-  });
-  if (dbError) {
-    await admin.storage.from("resumes").remove([storagePath]);
-    return friendlyDbError(dbError, "Couldn't save the resume.");
-  }
-
-  if (previous?.length) {
-    await admin.storage.from("resumes").remove(previous.map((r) => r.storage_path));
-    await admin.from("resumes").delete().in("id", previous.map((r) => r.id));
-  }
-  return null;
-}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -183,7 +58,7 @@ export async function createOrgClient(orgId: string, formData: FormData): Promis
   if (!access) return FORBIDDEN;
   if (!isOrgWritable(access)) return SUSPENDED;
 
-  const fields = readFields(formData);
+  const fields = readClientFields(formData);
   if (!fields.success) return { ok: false, error: fields.error.issues[0].message };
 
   // Admins add clients to themselves; owners and platform admins pick the admin
@@ -205,7 +80,7 @@ export async function createOrgClient(orgId: string, formData: FormData): Promis
   const { data: client, error } = await admin
     .from("clients")
     .insert({
-      ...toRow(fields.data),
+      ...clientFieldsToRow(fields.data),
       organization_id: orgId,
       assigned_admin_id: assignedAdminId,
       created_by: user.id,
@@ -240,10 +115,10 @@ export async function updateOrgClient(clientId: string, formData: FormData): Pro
   if (!ca) return FORBIDDEN;
   if (!ca.writable) return SUSPENDED;
 
-  const fields = readFields(formData);
+  const fields = readClientFields(formData);
   if (!fields.success) return { ok: false, error: fields.error.issues[0].message };
 
-  const { error } = await createAdminClient().from("clients").update(toRow(fields.data)).eq("id", clientId);
+  const { error } = await createAdminClient().from("clients").update(clientFieldsToRow(fields.data)).eq("id", clientId);
   if (error) return { ok: false, error: friendlyDbError(error, "Couldn't save changes.") };
 
   revalidateClient(ca);
