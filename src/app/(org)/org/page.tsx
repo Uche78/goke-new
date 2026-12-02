@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Building2, ChevronRight } from "lucide-react";
@@ -39,10 +40,17 @@ export default async function OrgIndexPage() {
         {memberships.map(({ org, role }) => (
           <Link key={org.id} href={`/org/${org.slug}`} className="block">
             <Card className="hover:shadow-md transition-shadow hover:border-accent/40">
-              <CardContent className="flex items-center justify-between py-4">
-                <div>
-                  <p className="font-medium">{org.name}</p>
+              <CardContent className="flex items-center justify-between gap-4 py-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  {org.logo_url ? (
+                    <Image src={org.logo_url} alt="" width={80} height={32} className="h-8 w-auto max-w-20 object-contain" />
+                  ) : (
+                    <Building2 size={20} strokeWidth={1.5} className="shrink-0 text-accent" />
+                  )}
+                  <div className="min-w-0">
+                  <p className="truncate font-medium">{org.name}</p>
                   <p className="text-xs text-muted-foreground capitalize">{role}</p>
+                  </div>
                 </div>
                 <ChevronRight size={16} className="text-muted-foreground" />
               </CardContent>

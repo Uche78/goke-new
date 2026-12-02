@@ -199,8 +199,8 @@ export default async function ClientsPage({
               : status === "archived"
                 ? "No archived clients."
                 : isAdmin
-                  ? "You haven't added any clients yet."
-                  : "No active clients yet."}
+                  ? `You haven't added any clients to ${org.name} yet. Add them one by one, import a spreadsheet, or send an intake link.`
+                  : `${org.name} has no active clients yet.`}
           </p>
           {!q && status === "active" && writable && (isAdmin || isManager) && (
             <ButtonLink href={`/org/${slug}/clients/new`} size="sm">

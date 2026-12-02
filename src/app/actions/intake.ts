@@ -82,6 +82,9 @@ export async function createIntakeLink(
 
   let emailed: boolean | null = null;
   if (v.recipientEmail) {
+    // Replies go to the admin the client will work with
+    const replyTo =
+      adminId === user.id ? user.email : (await db.auth.admin.getUserById(adminId)).data.user?.email ?? user.email;
     const org = access.org;
     emailed = await sendOrgEmail({
       to: v.recipientEmail,
@@ -93,6 +96,7 @@ export async function createIntakeLink(
         "It takes about five minutes. You don't need to create an account.",
       ],
       button: { label: "Fill in the form", url },
+      replyTo,
       footnote: `This link can be used once and expires on ${expiresAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`,
     });
   }

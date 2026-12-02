@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashInviteToken } from "@/lib/org/invites";
 import type { Organization, OrganizationInvite } from "@/types/database";
@@ -7,7 +8,7 @@ export type InviteLookup =
   | { state: "valid"; invite: OrganizationInvite; org: Organization }
   | { state: "invalid" | "expired" | "revoked" | "accepted" | "suspended"; org?: Organization };
 
-export async function lookupInvite(token: string): Promise<InviteLookup> {
+export const lookupInvite = cache(async (token: string): Promise<InviteLookup> => {
   if (!token || token.length > 100) return { state: "invalid" };
 
   const { data } = await createAdminClient()
@@ -24,4 +25,4 @@ export async function lookupInvite(token: string): Promise<InviteLookup> {
   if (new Date(invite.expires_at) <= new Date()) return { state: "expired", org };
   if (org.status !== "active") return { state: "suspended", org };
   return { state: "valid", invite, org };
-}
+});

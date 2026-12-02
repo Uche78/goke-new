@@ -9,10 +9,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ButtonLink } from "@/components/ui/button-link";
 import { AcceptInviteButton, SwitchAccountButton } from "@/components/org/accept-invite";
 
-export const metadata: Metadata = {
-  title: "Accept invitation",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const { org } = await lookupInvite(token);
+  return {
+    title: { absolute: org ? `Join ${org.name} on Goke` : "Accept invitation" },
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+    ...(org?.logo_url ? { icons: { icon: org.logo_url } } : {}),
+  };
+}
 
 const INVALID_MESSAGES = {
   invalid: "This invitation link isn't valid. Check you copied the whole link.",

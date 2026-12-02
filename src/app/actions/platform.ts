@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSessionUser, isPlatformAdmin } from "@/lib/org/access";
+import { canManageMembers, getOrgAccessById, getSessionUser, isOrgWritable, isPlatformAdmin } from "@/lib/org/access";
 import { friendlyDbError, type ActionResult } from "@/lib/org/errors";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -15,6 +15,15 @@ async function assertPlatformAdmin() {
 }
 
 const FORBIDDEN = { ok: false as const, error: "You don't have permission to do that." };
+
+/** Platform admins, and owners of an active org, can change the org's branding. */
+async function assertCanEditBranding(orgId: string) {
+  const user = await getSessionUser();
+  if (!user || !z.uuid().safeParse(orgId).success) return null;
+  const access = await getOrgAccessById(orgId, user.id);
+  if (!access || !canManageMembers(access) || !isOrgWritable(access)) return null;
+  return user;
+}
 
 function firstOfNextMonthUtc() {
   const now = new Date();
@@ -158,7 +167,7 @@ const LOGO_TYPES: Record<string, string> = {
 const MAX_LOGO_BYTES = 1024 * 1024;
 
 export async function uploadOrgLogo(orgId: string, formData: FormData): Promise<ActionResult<{ url: string }>> {
-  const user = await assertPlatformAdmin();
+  const user = await assertCanEditBranding(orgId);
   if (!user) return FORBIDDEN;
 
   const file = formData.get("logo");
@@ -198,11 +207,12 @@ export async function uploadOrgLogo(orgId: string, formData: FormData): Promise<
 
   revalidatePath(`/platform/orgs/${orgId}`);
   if (org?.slug) revalidatePath(`/org/${org.slug}`, "layout");
+  revalidatePath("/platform");
   return { ok: true, data: { url: publicUrl } };
 }
 
 export async function removeOrgLogo(orgId: string): Promise<ActionResult> {
-  const user = await assertPlatformAdmin();
+  const user = await assertCanEditBranding(orgId);
   if (!user) return FORBIDDEN;
 
   const admin = createAdminClient();
@@ -219,6 +229,7 @@ export async function removeOrgLogo(orgId: string): Promise<ActionResult> {
 
   revalidatePath(`/platform/orgs/${orgId}`);
   if (org?.slug) revalidatePath(`/org/${org.slug}`, "layout");
+  revalidatePath("/platform");
   return { ok: true, data: null };
 }
 
@@ -257,4 +268,36 @@ export async function adjustOrgCredits(
   revalidatePath(`/platform/orgs/${orgId}`);
   revalidatePath("/platform");
   return { ok: true, data: { balance: data as number } };
+}
+
+// ─── Branding (owners and platform admins) ────────────────────────────────────
+
+const brandingSchema = z.object({
+  name: z.string().trim().min(2, "Name is too short").max(120),
+  brandColor: brandColorSchema,
+});
+
+/** Name and colour only. Slug, limits and credits stay with Goke. */
+export async function updateOrgBranding(
+  orgId: string,
+  input: { name: string; brandColor: string | null }
+): Promise<ActionResult> {
+  const user = await assertCanEditBranding(orgId);
+  if (!user) return FORBIDDEN;
+
+  const parsed = brandingSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+
+  const { data: org, error } = await createAdminClient()
+    .from("organizations")
+    .update({ name: parsed.data.name, brand_color: parsed.data.brandColor })
+    .eq("id", orgId)
+    .select("slug")
+    .single();
+  if (error) return { ok: false, error: friendlyDbError(error, "Couldn't save the changes.") };
+
+  revalidatePath("/platform");
+  revalidatePath(`/platform/orgs/${orgId}`);
+  if (org?.slug) revalidatePath(`/org/${org.slug}`, "layout");
+  return { ok: true, data: null };
 }

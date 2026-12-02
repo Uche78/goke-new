@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashInviteToken } from "@/lib/org/invites";
 import type { Organization } from "@/types/database";
@@ -40,7 +41,7 @@ export type IntakeLookup =
  * Resolves a public intake token. "unavailable" means the org is suspended,
  * the admin has left, or the admin has no room for another active client.
  */
-export async function lookupIntakeLink(token: string): Promise<IntakeLookup> {
+export const lookupIntakeLink = cache(async (token: string): Promise<IntakeLookup> => {
   if (!token || token.length < 20 || token.length > 100) return { state: "invalid" };
   const db = createAdminClient();
 
@@ -80,4 +81,4 @@ export async function lookupIntakeLink(token: string): Promise<IntakeLookup> {
   if (!member || (count ?? 0) >= org.clients_per_admin_limit) return { state: "unavailable", link, org };
 
   return { state: "ok", link, org };
-}
+});

@@ -7,10 +7,16 @@ import { OrgSidebar } from "@/components/org/org-sidebar";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const { data } = await createAdminClient().from("organizations").select("name").eq("slug", slug).maybeSingle();
+  const { data } = await createAdminClient()
+    .from("organizations")
+    .select("name, logo_url")
+    .eq("slug", slug)
+    .maybeSingle();
   return {
     title: { template: `%s · ${data?.name ?? "Organization"}`, default: data?.name ?? "Organization" },
     robots: { index: false, follow: false },
+    // The org's logo as the tab icon; Goke's default icon otherwise
+    ...(data?.logo_url ? { icons: { icon: data.logo_url } } : {}),
   };
 }
 

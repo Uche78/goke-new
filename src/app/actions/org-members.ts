@@ -155,6 +155,8 @@ export async function inviteMember(orgId: string, input: InviteInput): Promise<I
     org: access.org,
     inviteUrl,
     inviterName: await inviterName(access.userId),
+    // Members' replies go to them; invites from Goke staff carry no personal reply-to
+    replyTo: access.role ? (await getSessionUser())?.email : null,
   });
 
   revalidateMemberPages(access);
@@ -206,6 +208,8 @@ export async function resendInvite(inviteId: string): Promise<InviteResult> {
     org: access.org,
     inviteUrl,
     inviterName: await inviterName(access.userId),
+    // Members' replies go to them; invites from Goke staff carry no personal reply-to
+    replyTo: access.role ? (await getSessionUser())?.email : null,
   });
 
   revalidateMemberPages(access);

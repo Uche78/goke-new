@@ -6,11 +6,17 @@ import { orgThemeStyle } from "@/lib/org/branding";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { IntakeForm } from "@/components/org/intake-form";
 
-export const metadata: Metadata = {
-  title: "Share your details",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const lookup = await lookupIntakeLink(token);
+  const org = lookup.state === "invalid" ? null : lookup.org;
+  return {
+    title: { absolute: org ? `${org.name} · Share your details` : "Share your details" },
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+    ...(org?.logo_url ? { icons: { icon: org.logo_url } } : {}),
+  };
+}
 
 const MESSAGES = {
   invalid: "This link isn't valid. Check you copied the whole link, or ask for a new one.",
