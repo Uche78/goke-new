@@ -13,6 +13,10 @@ interface ResumeUploadDropzoneProps {
   onUpload: (file: File) => Promise<void>;
   uploading?: boolean;
   className?: string;
+  /** Overrides the dropzone heading (defaults to "Upload your resume") */
+  prompt?: string;
+  /** Overrides the text shown while uploading */
+  uploadingLabel?: string;
 }
 
 export function ResumeUploadDropzone({
@@ -21,6 +25,8 @@ export function ResumeUploadDropzone({
   onUpload,
   uploading = false,
   className,
+  prompt,
+  uploadingLabel = "Uploading...",
 }: ResumeUploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -100,13 +106,13 @@ export function ResumeUploadDropzone({
         {uploading ? (
           <>
             <Loader2 size={32} className="text-accent animate-spin mb-3" />
-            <p className="text-sm text-muted-foreground">Uploading...</p>
+            <p className="text-sm text-muted-foreground">{uploadingLabel}</p>
           </>
         ) : (
           <>
             <Upload size={32} className="text-muted-foreground mb-3" />
             <p className="text-sm font-medium text-foreground">
-              {existingFileName ? "Upload a different resume" : "Upload your resume"}
+              {prompt ?? (existingFileName ? "Upload a different resume" : "Upload your resume")}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
               PDF or DOCX, max 5MB. Drag & drop or click to browse.

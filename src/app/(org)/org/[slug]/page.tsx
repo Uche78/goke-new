@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { canManageMembers, requireOrgAccess } from "@/lib/org/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ButtonLink } from "@/components/ui/button-link";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -41,13 +42,18 @@ export default async function OrgOverviewPage({ params }: { params: Promise<{ sl
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold">{org.name}</h1>
-        <p className="text-muted-foreground mt-1">
-          {isManager
-            ? "An overview of your organization's admins, clients and credits."
-            : "An overview of your clients and your organization's credits."}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{org.name}</h1>
+          <p className="text-muted-foreground mt-1">
+            {isManager
+              ? "An overview of your organization's admins, clients and credits."
+              : "An overview of your clients and your organization's credits."}
+          </p>
+        </div>
+        <ButtonLink href={`/org/${org.slug}/clients`} variant="outline" size="sm">
+          {isManager ? "View all clients" : "View my clients"}
+        </ButtonLink>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

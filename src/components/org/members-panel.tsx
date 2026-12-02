@@ -395,7 +395,7 @@ function RemoveMemberDialog({
           <DialogDescription>
             They&apos;ll lose access to this organization immediately.
             {member && member.activeClients > 0 &&
-              ` They have ${member.activeClients} active client${member.activeClients === 1 ? "" : "s"}, which must be reassigned first.`}
+              ` They have ${member.activeClients} active client${member.activeClients === 1 ? "" : "s"}. Reassign their clients (including archived ones) from the Clients page first.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
