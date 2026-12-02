@@ -318,6 +318,83 @@ export async function reassignOrgClient(clientId: string, newAdminId: string): P
   return { ok: true, data: null };
 }
 
+/**
+ * Moves several clients to one admin in a single update, so either all move
+ * or none do. Checks the admin has room for the active ones first.
+ */
+export async function bulkReassignOrgClients(
+  orgId: string,
+  clientIds: string[],
+  newAdminId: string
+): Promise<ActionResult<{ moved: number }>> {
+  const user = await getSessionUser();
+  if (!user) return FORBIDDEN;
+  const access = await getOrgAccessById(orgId, user.id);
+  if (!access || !canManageMembers(access)) return FORBIDDEN;
+  if (!isOrgWritable(access)) return SUSPENDED;
+
+  const ids = Array.from(new Set(clientIds));
+  if (!ids.length) return { ok: false, error: "Select at least one client." };
+  if (ids.length > 200) return { ok: false, error: "Reassign up to 200 clients at a time." };
+  if (!ids.every((id) => z.uuid().safeParse(id).success) || !z.uuid().safeParse(newAdminId).success) return FORBIDDEN;
+
+  const db = createAdminClient();
+  const [{ data: clients }, { data: member }, { count: adminActive }] = await Promise.all([
+    db.from("clients").select("id, status, assigned_admin_id").eq("organization_id", orgId).in("id", ids),
+    db
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .eq("user_id", newAdminId)
+      .eq("role", "admin")
+      .maybeSingle(),
+    db
+      .from("clients")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .eq("assigned_admin_id", newAdminId)
+      .eq("status", "active"),
+  ]);
+  if (!member) return { ok: false, error: "That person isn't an admin of this organization." };
+  if (!clients || clients.length !== ids.length) {
+    return { ok: false, error: "Some of those clients no longer exist. Refresh and try again." };
+  }
+
+  const moving = clients.filter((c) => c.assigned_admin_id !== newAdminId);
+  if (!moving.length) return { ok: true, data: { moved: 0 } };
+
+  const limit = access.org.clients_per_admin_limit;
+  const incomingActive = moving.filter((c) => c.status === "active").length;
+  const room = limit - (adminActive ?? 0);
+  if (incomingActive > room) {
+    return {
+      ok: false,
+      error: `That admin has room for ${Math.max(room, 0)} more active client${room === 1 ? "" : "s"}, but you selected ${incomingActive}. Archive some clients or pick fewer.`,
+    };
+  }
+
+  const { error } = await db
+    .from("clients")
+    .update({ assigned_admin_id: newAdminId })
+    .in(
+      "id",
+      moving.map((c) => c.id)
+    );
+  if (error) {
+    if (error.message?.includes("client_limit_reached")) {
+      return { ok: false, error: `That admin would go over ${limit} active clients. Refresh and try again.` };
+    }
+    return { ok: false, error: friendlyDbError(error, "Couldn't reassign those clients.") };
+  }
+
+  const base = `/org/${access.org.slug}`;
+  revalidatePath(`${base}/clients`);
+  revalidatePath(`${base}/admins`);
+  revalidatePath(`${base}/usage`);
+  revalidatePath(base);
+  return { ok: true, data: { moved: moving.length } };
+}
+
 // ─── Career plan progress ─────────────────────────────────────────────────────
 
 /** Marks a task in a client's career plan done or not done. taskKey is "milestone-action". */

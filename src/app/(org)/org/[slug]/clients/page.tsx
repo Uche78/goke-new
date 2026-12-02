@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { ChevronLeft, ChevronRight, MapPin, Plus, Search, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, UserRound } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManageMembers, isOrgWritable, requireOrgAccess } from "@/lib/org/access";
 import { clientDisplayName, getAdminsWithLoad } from "@/lib/org/clients";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { ClientsList } from "@/components/org/clients-list";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -194,35 +194,26 @@ export default async function ClientsPage({
           )}
         </div>
       ) : (
-        <div className="space-y-2">
-          {(clients as Client[]).map((c) => (
-            <Link key={c.id} href={`/org/${slug}/clients/${c.id}`} className="block">
-              <Card className="hover:shadow-md transition-shadow hover:border-accent/40">
-                <CardContent className="flex items-center justify-between gap-4 py-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-medium truncate">{clientDisplayName(c)}</p>
-                      {c.target_role && <Badge variant="secondary">{c.target_role}</Badge>}
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
-                      {c.current_location && (
-                        <>
-                          <MapPin size={11} />
-                          {c.current_location} ·{" "}
-                        </>
-                      )}
-                      {isManager && <>{adminName.get(c.assigned_admin_id) ?? "Unknown admin"} · </>}
-                      {status === "archived" && c.archived_at
-                        ? `archived ${formatDistanceToNow(new Date(c.archived_at), { addSuffix: true })}`
-                        : `added ${formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}`}
-                    </p>
-                  </div>
-                  <ChevronRight size={16} className="text-muted-foreground shrink-0" />
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
+        <ClientsList
+          key={`${status}-${page}-${sp.admin ?? ""}-${q}`}
+          slug={slug}
+          orgId={org.id}
+          selectable={isManager && writable && admins.length > 0}
+          admins={admins}
+          clientLimit={org.clients_per_admin_limit}
+          rows={(clients as Client[]).map((c) => ({
+            id: c.id,
+            name: clientDisplayName(c),
+            targetRole: c.target_role,
+            location: c.current_location,
+            adminName: isManager ? (adminName.get(c.assigned_admin_id) ?? "Unknown admin") : null,
+            active: c.status === "active",
+            when:
+              status === "archived" && c.archived_at
+                ? `archived ${formatDistanceToNow(new Date(c.archived_at), { addSuffix: true })}`
+                : `added ${formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}`,
+          }))}
+        />
       )}
 
       {pages > 1 && (

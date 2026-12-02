@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { format } from "date-fns";
 import { Coins, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -92,6 +93,11 @@ export default async function OrgOverviewPage({ params }: { params: Promise<{ sl
                 Resets to {org.monthly_credit_allowance.toLocaleString()} on{" "}
                 {format(new Date(credits.resetAt), "MMMM d, yyyy")}
               </p>
+            )}
+            {isManager && (
+              <Link href={`/org/${org.slug}/usage`} className="inline-block text-sm text-accent hover:underline">
+                See usage by admin and tool
+              </Link>
             )}
           </CardContent>
         </Card>

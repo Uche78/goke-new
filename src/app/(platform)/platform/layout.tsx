@@ -22,6 +22,9 @@ export default async function PlatformLayout({ children }: { children: React.Rea
             <Link href="/platform" className="text-sm font-medium hover:text-primary">
               Organizations
             </Link>
+            <Link href="/platform/usage" className="text-sm font-medium hover:text-primary">
+              Usage
+            </Link>
           </div>
           <div className="flex items-center gap-4">
             <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
