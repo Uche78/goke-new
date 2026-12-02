@@ -1,35 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { format, formatDistanceToNow } from "date-fns";
-import { ArrowLeft, Download, FileText, Map as MapIcon, MessageSquare, TrendingUp, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireOrgAccess } from "@/lib/org/access";
-import { clientDisplayName, getAdminsWithLoad, getClientAccess, getClientResume } from "@/lib/org/clients";
+import { clientDisplayName, getAdminsWithLoad, getClientResume, requireClientPage } from "@/lib/org/clients";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ClientActions, ClientResumeUpload } from "@/components/org/client-actions";
+import { ClientToolsPanel } from "@/components/org/client-tools-panel";
 
 export const metadata: Metadata = { title: "Client" };
 
+type ToolRow<K extends string> = { id: string; created_at: string } & Record<K, string | null>;
+
 export default async function ClientDetailPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
-  const access = await requireOrgAccess(slug);
-  const ca = await getClientAccess(id, access.userId);
-  if (!ca || ca.client.organization_id !== access.org.id) notFound();
-
-  const { client, isManager, writable } = ca;
+  const { client, access, isManager, writable, blockedReason } = await requireClientPage(slug, id);
   const db = createAdminClient();
-  const countFor = (table: string) =>
-    db.from(table).select("id", { count: "exact", head: true }).eq("client_id", client.id);
+  const byClient = (table: string, columns: string) =>
+    db.from(table).select(columns).eq("client_id", client.id).order("created_at", { ascending: false }).limit(50);
 
-  const [resume, admins, analyses, plans, optimizations, preps] = await Promise.all([
+  const [resume, admins, analyses, plans, preps, optimizations] = await Promise.all([
     getClientResume(client.id),
     isManager ? getAdminsWithLoad(access.org.id) : Promise.resolve(undefined),
-    countFor("career_analyses"),
-    countFor("career_plans"),
-    countFor("resume_optimizations"),
-    countFor("interview_preps"),
+    byClient("career_analyses", "id, stage, country, created_at"),
+    byClient("career_plans", "id, analysis_id"),
+    byClient("interview_preps", "id, job_title, company, created_at"),
+    byClient("resume_optimizations", "id, job_title, created_at"),
   ]);
 
   const name = clientDisplayName(client);
@@ -41,13 +38,6 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ s
     ["Country of origin", client.country_of_origin],
     ["Current location", client.current_location],
     ["Target role", client.target_role],
-  ];
-
-  const tools: { icon: LucideIcon; label: string; count: number }[] = [
-    { icon: TrendingUp, label: "Career analyses", count: analyses.count ?? 0 },
-    { icon: MapIcon, label: "Career plans", count: plans.count ?? 0 },
-    { icon: FileText, label: "Optimized resumes", count: optimizations.count ?? 0 },
-    { icon: MessageSquare, label: "Interview preps", count: preps.count ?? 0 },
   ];
 
   return (
@@ -137,22 +127,15 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ s
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Results</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {tools.map(({ icon: Icon, label, count }) => (
-              <div key={label} className="rounded-lg border border-border p-4">
-                <Icon size={20} strokeWidth={1.5} className="text-accent mb-2" />
-                <p className="text-2xl font-semibold">{count}</p>
-                <p className="text-sm text-muted-foreground">{label}</p>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <ClientToolsPanel
+        slug={slug}
+        clientId={client.id}
+        blockedReason={blockedReason ?? (resume ? null : "no_resume")}
+        analyses={(analyses.data ?? []) as unknown as ToolRow<"stage" | "country">[]}
+        planAnalysisIds={((plans.data ?? []) as unknown as { analysis_id: string }[]).map((p) => p.analysis_id)}
+        preps={(preps.data ?? []) as unknown as ToolRow<"job_title" | "company">[]}
+        optimizations={(optimizations.data ?? []) as unknown as ToolRow<"job_title">[]}
+      />
     </div>
   );
 }

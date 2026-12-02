@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 
 // Using a static list to avoid server/client hydration issues
-const COUNTRIES = [
+export const COUNTRIES = [
   "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia", "Australia",
   "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium",
   "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil",

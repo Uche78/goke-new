@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { cn } from "@/lib/utils";
 import type { AnalysisFormData } from "./analysis-wizard";
 
-const STAGES = [
+export const STAGES = [
   {
     value: "early" as const,
     label: "Early Stage",
@@ -25,7 +25,7 @@ const STAGES = [
   },
 ];
 
-const SUB_STAGES: Record<string, Array<{ value: string; label: string }>> = {
+export const SUB_STAGES: Record<string, Array<{ value: string; label: string }>> = {
   early: [
     { value: "exploring", label: "I am just starting out and exploring my options" },
     { value: "growing", label: "I am looking to grow" },

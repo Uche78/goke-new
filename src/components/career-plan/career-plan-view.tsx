@@ -636,7 +636,7 @@ interface PlanContentProps {
   onToggle: (taskKey: string) => void;
 }
 
-function PlanContent({ plan, completedTasks, onToggle }: PlanContentProps) {
+export function PlanContent({ plan, completedTasks, onToggle }: PlanContentProps) {
   return (
     <div className="space-y-6">
       {plan.overview && (

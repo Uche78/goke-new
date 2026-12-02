@@ -9,9 +9,11 @@ interface Props {
   path: CareerPath;
   pathIndex: number;
   analysisId: string;
+  /** Where "Build a plan" goes. Defaults to the personal career plan page. */
+  planHref?: string;
 }
 
-export function CareerPathCard({ path, pathIndex, analysisId }: Props) {
+export function CareerPathCard({ path, pathIndex, analysisId, planHref }: Props) {
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardHeader className="pb-3">
@@ -57,7 +59,7 @@ export function CareerPathCard({ path, pathIndex, analysisId }: Props) {
       <CardContent className="space-y-4">
         <FormattedText text={path.reasoning} className="text-sm" />
         <Link
-          href={`/career-plan?analysisId=${analysisId}&pathIndex=${pathIndex}`}
+          href={planHref ?? `/career-plan?analysisId=${analysisId}&pathIndex=${pathIndex}`}
           className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
         >
           Build a plan for this path <ArrowRight size={14} />

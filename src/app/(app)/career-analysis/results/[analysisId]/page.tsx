@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { CareerPathCard } from "@/components/career-analysis/career-path-card";
-import { FormattedText } from "@/components/shared/formatted-text";
+import { AnalysisResults } from "@/components/career-analysis/analysis-results";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Badge } from "@/components/ui/badge";
 import type { CareerAnalysisResult } from "@/types/ai";
@@ -73,48 +72,7 @@ export default async function AnalysisResultsPage({ params }: Props) {
         </div>
       </div>
 
-      {/* Introduction */}
-      <section className="p-6 rounded-xl border border-border bg-card space-y-3">
-        <h2 className="text-lg font-semibold">Introduction</h2>
-        <FormattedText text={result.intro ?? ""} />
-      </section>
-
-      {/* Analysis */}
-      <section className="p-6 rounded-xl border border-border bg-card space-y-3">
-        <h2 className="text-lg font-semibold">Career Analysis</h2>
-        <FormattedText text={result.analysis ?? ""} />
-      </section>
-
-      {/* Geo considerations */}
-      {result.geo_considerations && (
-        <section className="p-6 rounded-xl border border-border bg-card space-y-3">
-          <h2 className="text-lg font-semibold">
-            Job Market in {analysis.country}
-          </h2>
-          <FormattedText text={result.geo_considerations ?? ""} />
-        </section>
-      )}
-
-      {/* Career paths */}
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Recommended Career Paths</h2>
-        {result.paths?.map((path, i) => (
-          <CareerPathCard
-            key={i}
-            path={path}
-            pathIndex={i}
-            analysisId={analysisId}
-          />
-        ))}
-      </section>
-
-      {/* Conclusion */}
-      {result.conclusion && (
-        <section className="p-6 rounded-xl border border-border bg-card space-y-3">
-          <h2 className="text-lg font-semibold">Next Steps</h2>
-          <FormattedText text={result.conclusion ?? ""} />
-        </section>
-      )}
+      <AnalysisResults result={result} analysisId={analysisId} country={analysis.country} />
 
       {/* CTA to Career Plan */}
       <div className="text-center py-4">

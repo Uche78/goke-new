@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { Coins, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManageMembers, requireOrgAccess } from "@/lib/org/access";
+import { getOrgCredits } from "@/lib/org/credits";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -16,7 +17,7 @@ export default async function OrgOverviewPage({ params }: { params: Promise<{ sl
   const admin = createAdminClient();
   const isManager = canManageMembers(access);
 
-  const [{ count: adminCount }, { count: orgActiveClients }, { count: myActiveClients }] = await Promise.all([
+  const [{ count: adminCount }, { count: orgActiveClients }, { count: myActiveClients }, credits] = await Promise.all([
     admin
       .from("organization_members")
       .select("id", { count: "exact", head: true })
@@ -33,11 +34,12 @@ export default async function OrgOverviewPage({ params }: { params: Promise<{ sl
       .eq("organization_id", org.id)
       .eq("assigned_admin_id", access.userId)
       .eq("status", "active"),
+    getOrgCredits(org),
   ]);
 
   const creditsUsedPct =
     org.monthly_credit_allowance > 0
-      ? Math.min(100, Math.round(((org.monthly_credit_allowance - org.credit_balance) / org.monthly_credit_allowance) * 100))
+      ? Math.min(100, Math.round(((org.monthly_credit_allowance - credits.balance) / org.monthly_credit_allowance) * 100))
       : 0;
 
   return (
@@ -78,17 +80,17 @@ export default async function OrgOverviewPage({ params }: { params: Promise<{ sl
               Credits remaining this month
             </div>
             <p className="text-2xl font-semibold">
-              {org.credit_balance.toLocaleString()}
+              {credits.balance.toLocaleString()}
               <span className="text-base font-normal text-muted-foreground">
                 {" "}
                 / {org.monthly_credit_allowance.toLocaleString()}
               </span>
             </p>
             <Progress value={creditsUsedPct} />
-            {org.credits_reset_at && (
+            {credits.resetAt && (
               <p className="text-xs text-muted-foreground">
                 Resets to {org.monthly_credit_allowance.toLocaleString()} on{" "}
-                {format(new Date(org.credits_reset_at), "MMMM d, yyyy")}
+                {format(new Date(credits.resetAt), "MMMM d, yyyy")}
               </p>
             )}
           </CardContent>

@@ -317,3 +317,28 @@ export async function reassignOrgClient(clientId: string, newAdminId: string): P
   revalidatePath(`/org/${ca.access.org.slug}/admins`);
   return { ok: true, data: null };
 }
+
+// ─── Career plan progress ─────────────────────────────────────────────────────
+
+/** Marks a task in a client's career plan done or not done. taskKey is "milestone-action". */
+export async function setClientPlanTask(planId: string, taskKey: string, done: boolean): Promise<ActionResult> {
+  if (!z.uuid().safeParse(planId).success || !/^\d{1,2}-\d{1,2}$/.test(taskKey)) return FORBIDDEN;
+
+  const db = createAdminClient();
+  const { data: plan } = await db
+    .from("career_plans")
+    .select("client_id, completed_tasks")
+    .eq("id", planId)
+    .maybeSingle();
+  if (!plan?.client_id) return FORBIDDEN;
+
+  const ca = await loadClient(plan.client_id);
+  if (!ca) return FORBIDDEN;
+  if (!ca.writable) return SUSPENDED;
+
+  const current: string[] = plan.completed_tasks ?? [];
+  const next = done ? Array.from(new Set([...current, taskKey])) : current.filter((k) => k !== taskKey);
+  const { error } = await db.from("career_plans").update({ completed_tasks: next }).eq("id", planId);
+  if (error) return { ok: false, error: friendlyDbError(error, "Couldn't save that. Please try again.") };
+  return { ok: true, data: null };
+}

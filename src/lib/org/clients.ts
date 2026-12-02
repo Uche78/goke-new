@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
+import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canManageMembers, getOrgAccessById, isOrgWritable, type OrgAccess } from "@/lib/org/access";
+import { canManageMembers, getOrgAccessById, isOrgWritable, requireOrgAccess, type OrgAccess } from "@/lib/org/access";
 import type { Client, Resume } from "@/types/database";
 
 export interface ClientAccess {
@@ -78,3 +79,20 @@ export type AdminWithLoad = Awaited<ReturnType<typeof getAdminsWithLoad>>[number
 
 export const clientDisplayName = (c: Pick<Client, "first_name" | "last_name">) =>
   [c.first_name, c.last_name].filter(Boolean).join(" ");
+
+/**
+ * For pages under /org/[slug]/clients/[id]: 404s unless the user can access
+ * this client and it belongs to the org in the URL.
+ */
+export async function requireClientPage(slug: string, clientId: string) {
+  const access = await requireOrgAccess(slug);
+  const ca = await getClientAccess(clientId, access.userId);
+  if (!ca || ca.client.organization_id !== access.org.id) notFound();
+  /** Why tools can't run for this client, if they can't */
+  const blockedReason: "suspended" | "archived" | null = !ca.writable
+    ? "suspended"
+    : ca.client.status !== "active"
+      ? "archived"
+      : null;
+  return { ...ca, access, canRun: blockedReason === null, blockedReason };
+}
