@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 const PENDING_KEY = "goke_pending_analysis";
 
@@ -35,6 +36,8 @@ export function PendingAnalysisHandler() {
       .then((data) => {
         if (data.analysisId) {
           router.push(`/career-analysis/results/${data.analysisId}`);
+        } else if (data.error === "free_analysis_used") {
+          toast.info(data.message ?? "You've already used your free career analysis.");
         }
       })
       .catch(() => {

@@ -100,6 +100,9 @@ export function PreviewTeaser({ result, pendingData }: Props) {
           router.push(`/career-analysis/results/${payload.analysisId}`);
           return;
         }
+        if (payload.error === "free_analysis_used") {
+          toast.info(payload.message ?? "You've already used your free career analysis.");
+        }
         router.push("/dashboard");
         return;
       }
