@@ -30,6 +30,57 @@ export type CreditCheckResult =
   | { ok: true; usedFreeTier: boolean }
   | { ok: false; reason: "insufficient_credits"; required: number; balance: number };
 
+// ─── Free tier claim ──────────────────────────────────────────────────────────
+
+/**
+ * Atomically claims a tool's one-time free use. A single
+ * `UPDATE ... SET flag = true WHERE id = $1 AND flag = false` row-locks the
+ * profile, so of any number of concurrent requests exactly one gets the row
+ * back. Returns true only for that winner (and records the ledger entry).
+ */
+export async function claimFreeTier(
+  userId: string,
+  tool: CreditTool,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  adminSupabase: any
+): Promise<boolean> {
+  const flag = FREE_TIER_FLAGS[tool];
+  if (!flag) return false;
+
+  const { data, error } = await adminSupabase
+    .from("profiles")
+    .update({ [flag]: true })
+    .eq("id", userId)
+    .eq(flag, false)
+    .select("id");
+
+  if (error) {
+    console.error(`claimFreeTier(${tool}) failed:`, error);
+    return false;
+  }
+  if (!data || data.length !== 1) return false;
+
+  await adminSupabase.from("credit_transactions").insert({
+    user_id: userId,
+    amount: 0,
+    type: "free_tier",
+    tool,
+  });
+  return true;
+}
+
+/** Undo a free-tier claim when the work it paid for could not be saved. */
+export async function releaseFreeTier(
+  userId: string,
+  tool: CreditTool,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  adminSupabase: any
+): Promise<void> {
+  const flag = FREE_TIER_FLAGS[tool];
+  if (!flag) return;
+  await adminSupabase.from("profiles").update({ [flag]: false }).eq("id", userId);
+}
+
 // ─── Core helper ──────────────────────────────────────────────────────────────
 
 export async function checkAndDeductCredits(
@@ -99,16 +150,9 @@ export async function checkAndDeductCredits(
   const freeTierFlag = FREE_TIER_FLAGS[tool];
   if (!isPro && freeTierFlag) {
     const flagValue = (profile as Record<string, unknown> | null)?.[freeTierFlag] as boolean | undefined;
-    if (!flagValue) {
-      await Promise.all([
-        adminSupabase.from("profiles").update({ [freeTierFlag]: true }).eq("id", userId),
-        adminSupabase.from("credit_transactions").insert({
-          user_id: userId,
-          amount: 0,
-          type: "free_tier",
-          tool,
-        }),
-      ]);
+    // The read above is only a fast path; the atomic claim decides. If a
+    // parallel request claimed it first, fall through to the paid check.
+    if (!flagValue && (await claimFreeTier(userId, tool, adminSupabase))) {
       return { ok: true, usedFreeTier: true };
     }
   }
