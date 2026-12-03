@@ -1,6 +1,10 @@
 -- ============================================================
--- CREDITS SYSTEM MIGRATION
--- Run this in the Supabase SQL editor (Dashboard → SQL Editor)
+-- SUPERSEDED — DO NOT RUN.
+-- Replaced by supabase/migrations/007_credits_lockdown.sql.
+-- Kept for history only: the deduct_credits below has no amount
+-- guard, no search_path and no EXECUTE restriction (GQ-002).
+-- ============================================================
+-- CREDITS SYSTEM MIGRATION (original, hand-applied)
 -- ============================================================
 
 -- 1. Add credit-related columns to profiles
