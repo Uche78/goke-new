@@ -1,7 +1,33 @@
-/** Only allow same-site relative paths (blocks //evil.com, /\evil.com and absolute URLs). */
+// A base that can never be a real site; anything that parses to another origin is off-site.
+const SAFE_BASE = "https://goke.invalid";
+
+// Control characters (tab, newline, …) and backslashes. URL parsers silently
+// delete tab/newline and treat "\" as "/", which is how "/\t/evil.com" and
+// "/\evil.com" turn into "//evil.com". Reject them outright.
+const UNSAFE_CHARS = /[\u0000-\u001F\u007F\\]/;
+
+/**
+ * Returns a same-site path ("/x?y#z") that is safe to redirect to, or null.
+ *
+ * Checks where the value actually leads after URL parsing (the way browsers,
+ * Next.js and Node resolve it), not just how the text starts (GQ-008). The
+ * returned value is the parser's normalised path, so callers never pass the
+ * raw input on.
+ */
 export function safeRedirectPath(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return null;
-  return value;
+  if (!value || !value.startsWith("/") || UNSAFE_CHARS.test(value)) return null;
+
+  let url: URL;
+  try {
+    url = new URL(value, SAFE_BASE);
+  } catch {
+    return null;
+  }
+  if (url.origin !== SAFE_BASE) return null;
+
+  const path = url.pathname + url.search + url.hash;
+  // Belt and braces: the normalised result must itself be a plain local path.
+  return path.startsWith("/") && !path.startsWith("//") ? path : null;
 }
 
 /**
