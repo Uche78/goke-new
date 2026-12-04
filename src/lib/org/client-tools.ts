@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/org/access";
 import { getClientAccess, getClientResume } from "@/lib/org/clients";
 import { refundOrgCredits, spendOrgCredits } from "@/lib/org/credits";
 import { GenerationError } from "@/lib/ai/generate";
-import { extractTextFromDocx, extractTextFromPDF } from "@/lib/pdf/parse-resume";
+import { extractResumeText } from "@/lib/pdf/parse-resume";
 import type { CreditTool } from "@/lib/credits";
 import type { Client, Organization } from "@/types/database";
 
@@ -51,9 +51,7 @@ export async function getClientResumeText(clientId: string): Promise<string | nu
 
   try {
     const buffer = await data.arrayBuffer();
-    const text = resume.storage_path.toLowerCase().endsWith(".docx")
-      ? await extractTextFromDocx(buffer)
-      : await extractTextFromPDF(buffer);
+    const text = await extractResumeText(buffer);
     return text.replace(/\u0000/g, "").trim() || null;
   } catch (e) {
     console.error("Client resume text extraction failed:", { clientId, e });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { anthropic, AI_MODEL } from "@/lib/ai/client";
 import { buildBioGeneratorPrompt } from "@/lib/ai/prompts/bio-generator";
-import { extractTextFromPDF } from "@/lib/pdf/parse-resume";
+import { extractResumeText } from "@/lib/pdf/parse-resume";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -26,8 +26,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not access resume file" }, { status: 400 });
   }
 
-  const buffer = await fileData.arrayBuffer();
-  const resumeText = await extractTextFromPDF(buffer);
+  let resumeText = "";
+  try {
+    resumeText = await extractResumeText(await fileData.arrayBuffer());
+  } catch {
+    return NextResponse.json({ error: "Could not read your resume file" }, { status: 400 });
+  }
 
   if (!resumeText || resumeText.length < 50) {
     return NextResponse.json({ error: "Could not extract text from resume" }, { status: 400 });

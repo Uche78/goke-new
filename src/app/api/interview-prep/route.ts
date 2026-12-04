@@ -1,20 +1,28 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
-import { anthropic, AI_MODEL, MAX_TOKENS } from "@/lib/ai/client";
-import { checkAndDeductCredits } from "@/lib/credits";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { anthropic, AI_MODEL } from "@/lib/ai/client";
+import { checkAndDeductCredits, refundCharge } from "@/lib/credits";
 import { buildInterviewPrepPrompt } from "@/lib/ai/prompts/interview-prep";
-import { extractTextFromPDF } from "@/lib/pdf/parse-resume";
+import { loadResumeText } from "@/lib/pdf/load-resume";
 import { z } from "zod";
 
+// Up to 16k output tokens: real runs have taken ~156s.
+export const maxDuration = 300;
+
 const bodySchema = z.object({
-  jobTitle: z.string().min(1),
-  company: z.string().min(1),
-  jobDescription: z.string().min(50),
-  resumeText: z.string().optional(),
-  resumeStoragePath: z.string().optional(),
+  jobTitle: z.string().min(1).max(200),
+  company: z.string().min(1).max(200),
+  jobDescription: z.string().min(50).max(30_000),
+  resumeText: z.string().max(100_000).optional(),
+  resumeStoragePath: z.string().max(500).optional(),
 });
 
+/**
+ * Order matters (GQ-010/012): validate and load everything the user could get
+ * wrong, THEN charge, THEN do the paid work. Anything that fails after the
+ * charge refunds it.
+ */
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -22,11 +30,17 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const adminSupabase = createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const json = await request.json().catch(() => null);
+  const parsed = bodySchema.safeParse(json);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+  }
+  const { jobTitle, company, jobDescription } = parsed.data;
 
+  const resume = await loadResumeText(supabase, user.id, parsed.data);
+  if (!resume.ok) return NextResponse.json({ error: resume.error }, { status: resume.status });
+
+  const adminSupabase = createAdminClient();
   const creditResult = await checkAndDeductCredits(user.id, "interview_prep", adminSupabase);
   if (!creditResult.ok) {
     return NextResponse.json(
@@ -35,76 +49,43 @@ export async function POST(request: Request) {
     );
   }
 
-  const json = await request.json();
-  const parsed = bodySchema.safeParse(json);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
-
-  const { jobTitle, company, jobDescription, resumeStoragePath } = parsed.data;
-  let { resumeText } = parsed.data;
-
-  // Resolve storage path: use provided path or fall back to user's latest resume
-  const resolvedStoragePath = resumeStoragePath ?? (await (async () => {
-    const { data } = await supabase
-      .from("resumes")
-      .select("storage_path")
-      .eq("user_id", user.id)
-      .order("uploaded_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    return data?.storage_path ?? null;
-  })());
-
-  if (resolvedStoragePath && !resumeText) {
-    const { data: fileData, error } = await supabase.storage
-      .from("resumes")
-      .download(resolvedStoragePath);
-    if (error || !fileData) {
-      return NextResponse.json({ error: "Could not access resume file" }, { status: 400 });
-    }
-    const buffer = await fileData.arrayBuffer();
-    resumeText = await extractTextFromPDF(buffer);
-  }
-
-  if (!resumeText || resumeText.length < 50) {
-    return NextResponse.json({ error: "No resume content available" }, { status: 400 });
-  }
-
-  const response = await anthropic.messages.create({
-    model: AI_MODEL,
-    max_tokens: 16000,
-    messages: [
-      {
-        role: "user",
-        content: buildInterviewPrepPrompt({ jobDescription, resumeText }),
-      },
-    ],
-  });
-
-  const text =
-    response.content[0].type === "text" ? response.content[0].text : "{}";
-
-  let questionsJson = {};
   try {
+    const response = await anthropic.messages.create({
+      model: AI_MODEL,
+      max_tokens: 16000,
+      messages: [
+        {
+          role: "user",
+          content: buildInterviewPrepPrompt({ jobDescription, resumeText: resume.text }),
+        },
+      ],
+    });
+
+    const text = response.content[0]?.type === "text" ? response.content[0].text : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) questionsJson = JSON.parse(jsonMatch[0]);
-  } catch {
-    questionsJson = { error: "Could not parse questions" };
+    if (!jsonMatch) throw new Error("AI response contained no JSON");
+    const questionsJson = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+
+    const { data: record, error: insertError } = await supabase
+      .from("interview_preps")
+      .insert({
+        user_id: user.id,
+        job_title: jobTitle,
+        company,
+        job_description: jobDescription,
+        questions_json: questionsJson,
+      })
+      .select("id")
+      .single();
+    if (insertError || !record) throw insertError ?? new Error("interview_preps insert returned no row");
+
+    return NextResponse.json({ id: record.id, questions: questionsJson });
+  } catch (e) {
+    console.error("interview-prep failed after charging; refunding:", e);
+    await refundCharge(user.id, "interview_prep", creditResult.usedFreeTier, adminSupabase);
+    return NextResponse.json(
+      { error: "We couldn't generate your interview prep. You haven't been charged — please try again." },
+      { status: 502 }
+    );
   }
-
-  // Save to DB
-  const { data: record } = await supabase
-    .from("interview_preps")
-    .insert({
-      user_id: user.id,
-      job_title: jobTitle,
-      company,
-      job_description: jobDescription,
-      questions_json: questionsJson,
-    })
-    .select("id")
-    .single();
-
-  return NextResponse.json({ id: record?.id, questions: questionsJson });
 }

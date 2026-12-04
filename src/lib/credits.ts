@@ -78,7 +78,47 @@ export async function releaseFreeTier(
 ): Promise<void> {
   const flag = FREE_TIER_FLAGS[tool];
   if (!flag) return;
-  await adminSupabase.from("profiles").update({ [flag]: false }).eq("id", userId);
+  const { error } = await adminSupabase.from("profiles").update({ [flag]: false }).eq("id", userId);
+  if (error) throw error;
+}
+
+/**
+ * Give back what checkAndDeductCredits took, when the paid work then failed
+ * (AI error, unusable output, failed save). Returns the free run if that is
+ * what was used, otherwise refunds the tool's cost via the refund_credits RPC
+ * (atomic, ledger type 'refund'). Never throws: a failed refund is logged
+ * loudly for a manual fix instead of masking the original error.
+ */
+export async function refundCharge(
+  userId: string,
+  tool: CreditTool,
+  usedFreeTier: boolean,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  adminSupabase: any
+): Promise<void> {
+  try {
+    if (usedFreeTier) {
+      await releaseFreeTier(userId, tool, adminSupabase);
+      await adminSupabase.from("credit_transactions").insert({
+        user_id: userId,
+        amount: 0,
+        type: "refund",
+        tool,
+      });
+      return;
+    }
+    const { error } = await adminSupabase.rpc("refund_credits", {
+      p_user_id: userId,
+      p_amount: CREDIT_COSTS[tool],
+      p_tool: tool,
+    });
+    if (error) throw error;
+  } catch (e) {
+    console.error(
+      `REFUND FAILED — user ${userId}, tool ${tool}, ${usedFreeTier ? "free run" : `${CREDIT_COSTS[tool]} credits`}:`,
+      e
+    );
+  }
 }
 
 // ─── Core helper ──────────────────────────────────────────────────────────────

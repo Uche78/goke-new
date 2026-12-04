@@ -57,6 +57,16 @@ export function OptimizerWizard() {
       return;
     }
 
+    const errorMatch = fullText.match(/__ERROR__(\{[^}]+\})/);
+    if (errorMatch) {
+      try {
+        toast.error(JSON.parse(errorMatch[1]).error ?? "Optimization failed. Please try again.");
+      } catch {
+        toast.error("Optimization failed. Please try again.");
+      }
+      return;
+    }
+
     const idMatch = fullText.match(/__RECORD_ID__(\{[^}]+\})/);
     if (idMatch) {
       try {
