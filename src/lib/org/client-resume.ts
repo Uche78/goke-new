@@ -24,7 +24,7 @@ export async function readResume(formData: FormData, field = "resume"): Promise<
 
   const buffer = await file.arrayBuffer();
   try {
-    // pdf-parse may detach the buffer — parse a copy
+    // the PDF parser may detach the buffer — parse a copy
     const copy = buffer.slice(0);
     const text = ext === "pdf" ? await extractTextFromPDF(copy) : await extractTextFromDocx(copy);
     return { file, buffer, text, ext };

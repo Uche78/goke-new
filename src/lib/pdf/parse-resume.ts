@@ -1,12 +1,24 @@
 import "server-only";
 
+/**
+ * PDF text extraction via unpdf (a serverless build of pdf.js; no worker setup).
+ *
+ * Replaced pdf-parse 1.1.4, whose bundled 2017 pdf.js fails on EVERY PDF
+ * ("bad XRef entry") once Node 22+ has loaded its undici-based globals
+ * (FormData, Headers, Request, Response, WebSocket) — which Next.js always
+ * does. That silently broke all PDF resume uploads.
+ */
 export async function extractTextFromPDF(buffer: ArrayBuffer): Promise<string> {
-  // Import the internal lib directly to avoid pdf-parse's index.js
-  // loading a test PDF file on import (breaks in serverless environments)
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const pdfParse = require("pdf-parse/lib/pdf-parse.js");
-  const result = await pdfParse(Buffer.from(buffer));
-  return result.text.replace(/\s+/g, " ").trim();
+  const { getDocumentProxy, extractText } = await import("unpdf");
+  // pdf.js may transfer (detach) the buffer it is given, so hand it a copy
+  const pdf = await getDocumentProxy(new Uint8Array(buffer.slice(0)));
+  try {
+    const { text } = await extractText(pdf, { mergePages: true });
+    return text.replace(/\s+/g, " ").trim();
+  } finally {
+    // Releases the document and its (in-process) worker resources
+    await pdf.loadingTask.destroy();
+  }
 }
 
 export async function extractTextFromDocx(buffer: ArrayBuffer): Promise<string> {

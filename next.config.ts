@@ -8,7 +8,7 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
-  serverExternalPackages: ["pdf-parse", "mammoth", "cheerio"],
+  serverExternalPackages: ["unpdf", "mammoth", "cheerio"],
   experimental: {
     // Org logos (1 MB) and client resumes (5 MB) are uploaded through server actions
     serverActions: { bodySizeLimit: "6mb" },
