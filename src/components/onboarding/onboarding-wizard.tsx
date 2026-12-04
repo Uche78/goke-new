@@ -20,7 +20,7 @@ export interface OnboardingData {
 
 const STEPS = ["Name", "Phone", "Email", "Resume"];
 
-export function OnboardingWizard() {
+export function OnboardingWizard({ destination = "/dashboard" }: { destination?: string }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [data, setData] = useState<Partial<OnboardingData>>({});
@@ -65,7 +65,7 @@ export function OnboardingWizard() {
       }
 
       toast.success("Profile created! Welcome to Goke.");
-      router.push("/dashboard");
+      router.push(destination);
       router.refresh();
     } catch {
       toast.error("Something went wrong. Please try again.");
