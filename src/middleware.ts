@@ -81,8 +81,11 @@ export async function middleware(request: NextRequest) {
         .from("organization_members")
         .select("id", { count: "exact", head: true })
         .eq("user_id", user.id);
-      const target = count ? "/org" : "/onboarding";
-      return NextResponse.redirect(new URL(target, request.url));
+      if (count) return NextResponse.redirect(new URL("/org", request.url));
+      // Remember where they were going, so onboarding can return them there
+      const onboardingUrl = new URL("/onboarding", request.url);
+      if (path !== "/dashboard") onboardingUrl.searchParams.set("next", path);
+      return NextResponse.redirect(onboardingUrl);
     }
   }
 
