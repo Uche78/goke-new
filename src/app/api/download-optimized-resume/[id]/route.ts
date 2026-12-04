@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { anthropic, AI_MODEL } from "@/lib/ai/client";
-import { extractTextFromPDF } from "@/lib/pdf/parse-resume";
+import { extractResumeText } from "@/lib/pdf/parse-resume";
 import type { ResumeOptimizationResult } from "@/types/ai";
 
 export const maxDuration = 120;
@@ -42,8 +42,11 @@ export async function GET(
       .from("resumes")
       .download(resume.storage_path);
     if (fileData) {
-      const buffer = await fileData.arrayBuffer();
-      originalResumeText = await extractTextFromPDF(buffer);
+      try {
+        originalResumeText = await extractResumeText(await fileData.arrayBuffer());
+      } catch (e) {
+        console.error("download-optimized-resume: could not read original resume:", e);
+      }
     }
   }
 
