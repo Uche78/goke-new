@@ -10,12 +10,12 @@ export async function GET() {
     const [{ data: profile }, { data: credits }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("plan, free_career_analysis_used, free_1mo_plan_used, free_interview_prep_used, free_resume_optimization_used")
+        .select("plan, subscription_status, subscription_current_period_end, subscription_cancel_at_period_end, free_career_analysis_used, free_1mo_plan_used, free_interview_prep_used, free_resume_optimization_used")
         .eq("id", user.id)
         .single(),
       supabase
         .from("user_credits")
-        .select("balance, credits_reset_at")
+        .select("balance")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
@@ -23,7 +23,10 @@ export async function GET() {
     return NextResponse.json({
       balance: credits?.balance ?? 0,
       plan: profile?.plan ?? "free",
-      resetAt: credits?.credits_reset_at ?? null,
+      // Pro: when the next paid invoice tops the balance up again (or when Pro ends, if cancelling)
+      renewsAt: profile?.plan === "pro" ? profile?.subscription_current_period_end ?? null : null,
+      cancelAtPeriodEnd: profile?.plan === "pro" ? profile?.subscription_cancel_at_period_end ?? false : false,
+      subscriptionStatus: profile?.subscription_status ?? null,
       freeTierUsed: {
         career_analysis: profile?.free_career_analysis_used ?? false,
         plan_1mo: profile?.free_1mo_plan_used ?? false,

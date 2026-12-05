@@ -11,6 +11,7 @@ export const CREDIT_COSTS = {
 
 export type CreditTool = keyof typeof CREDIT_COSTS;
 
+/** Pro: each paid monthly invoice tops the balance up to this (balance = max(balance, 50)). */
 export const PRO_MONTHLY_CREDITS = 50;
 export const CREDIT_PACK_CREDITS = 10;
 export const CREDIT_PACK_PRICE_CENTS = 1000; // $10
@@ -140,7 +141,7 @@ export async function checkAndDeductCredits(
       .single(),
     adminSupabase
       .from("user_credits")
-      .select("balance, credits_reset_at")
+      .select("balance")
       .eq("user_id", userId)
       .maybeSingle(),
   ]);
@@ -156,35 +157,9 @@ export async function checkAndDeductCredits(
     });
   }
 
-  // Pro monthly reset — lazy, triggers on first request after billing cycle rolls over
-  let balance = credits?.balance ?? 0;
-  if (isPro) {
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
-
-    const resetAt = credits?.credits_reset_at ? new Date(credits.credits_reset_at) : null;
-
-    if (!resetAt || resetAt < startOfMonth) {
-      const nextReset = new Date(startOfMonth);
-      nextReset.setMonth(nextReset.getMonth() + 1);
-
-      await Promise.all([
-        adminSupabase.from("user_credits").upsert({
-          user_id: userId,
-          balance: PRO_MONTHLY_CREDITS,
-          credits_reset_at: nextReset.toISOString(),
-          updated_at: new Date().toISOString(),
-        }),
-        adminSupabase.from("credit_transactions").insert({
-          user_id: userId,
-          amount: PRO_MONTHLY_CREDITS,
-          type: "monthly_reset",
-        }),
-      ]);
-      balance = PRO_MONTHLY_CREDITS;
-    }
-  }
+  // Pro credits are granted by the Stripe webhook when an invoice is paid
+  // (top-up to PRO_MONTHLY_CREDITS, once per invoice) — never by a timer here.
+  const balance = credits?.balance ?? 0;
 
   // Check free tier (free plan users only)
   const freeTierFlag = FREE_TIER_FLAGS[tool];

@@ -6,7 +6,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ButtonLink } from "@/components/ui/button-link";
+import { CheckoutButton } from "@/components/billing/checkout-button";
 import { CREDIT_COSTS, type CreditTool } from "@/lib/credits";
 
 const TOOL_LABELS: Record<CreditTool, string> = {
@@ -34,7 +34,11 @@ export function InsufficientCreditsModal({ open, onClose, tool, balance }: Props
   const handleBuyCredits = async () => {
     setBuying(true);
     try {
-      const res = await fetch("/api/stripe/create-checkout", { method: "POST" });
+      const res = await fetch("/api/stripe/create-checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: "credit_pack" }),
+      });
       const data = await res.json();
       if (data.url) window.location.href = data.url;
     } catch {
@@ -81,13 +85,13 @@ export function InsufficientCreditsModal({ open, onClose, tool, balance }: Props
                 <p className="font-semibold text-sm flex items-center gap-1.5">
                   <Crown size={13} className="text-accent" /> Pro Plan
                 </p>
-                <p className="text-xs text-muted-foreground mt-0.5">50 credits/month · resets monthly</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Topped up to 50 credits every month · cancel anytime</p>
               </div>
               <span className="text-lg font-bold">$29<span className="text-xs font-normal text-muted-foreground">/mo</span></span>
             </div>
-            <ButtonLink href="/pricing" variant="outline" className="w-full justify-center border-accent text-accent hover:bg-accent hover:text-white">
-              Upgrade to Pro
-            </ButtonLink>
+            <CheckoutButton product="pro" variant="outline" className="w-full border-accent text-accent hover:bg-accent hover:text-white">
+              <Crown size={14} className="mr-2" /> Go Pro — $29/month
+            </CheckoutButton>
           </div>
         </div>
       </DialogContent>

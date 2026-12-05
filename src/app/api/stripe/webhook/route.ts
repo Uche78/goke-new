@@ -1,29 +1,27 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
+import type Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CREDIT_PACK_CREDITS, PRO_MONTHLY_CREDITS } from "@/lib/credits";
-
-// Events that can mean "this Checkout session is now paid".
-// async_payment_succeeded covers delayed methods (e.g. bank debits), where
-// checkout.session.completed arrives first with payment_status = "unpaid".
-const GRANT_EVENTS = new Set<Stripe.Event.Type>([
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-]);
+import { CREDIT_PACK_CREDITS } from "@/lib/credits";
+import { getStripe, handlePaidInvoice, syncSubscription } from "@/lib/billing";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Stripe delivers webhooks at least once, so this handler must be safe to run
- * repeatedly for the same event. Credits are granted through the grant_credits
- * RPC, which records the session id under a unique index and adds to the
- * balance atomically: a repeat delivery is a no-op.
+ * Stripe delivers webhooks at least once and not necessarily in order, so
+ * every branch here is safe to repeat:
+ *  - credit pack: grant_credits is idempotent per Checkout session (GQ-004)
+ *  - Pro: plan/status are re-read from Stripe on every event (syncSubscription),
+ *    and monthly credits are granted once per paid invoice (grant_pro_credits)
  *
- * Responses: 2xx tells Stripe "done, stop retrying"; 5xx asks it to retry.
- * Only return 5xx for failures a retry can fix (e.g. the database being down).
+ * Responses: 2xx = "done, stop retrying"; 5xx = "retry" — only for failures a
+ * retry can fix (database / Stripe API unavailable).
+ *
+ * Endpoint events: checkout.session.completed,
+ * checkout.session.async_payment_succeeded, invoice.paid,
+ * invoice.payment_failed, customer.subscription.created/updated/deleted.
  */
 export async function POST(request: Request) {
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+  const stripe = getStripe();
   const body = await request.text();
   const sig = request.headers.get("stripe-signature");
 
@@ -37,61 +35,86 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  if (!GRANT_EVENTS.has(event.type)) {
-    return NextResponse.json({ received: true });
+  const admin = createAdminClient();
+
+  try {
+    switch (event.type) {
+      case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded": {
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.mode === "subscription") {
+          // Link the subscription to the profile now; credits come with invoice.paid
+          const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+          if (subscriptionId) await syncSubscription(admin, stripe, subscriptionId);
+          return NextResponse.json({ received: true, linked: !!subscriptionId });
+        }
+        return await handleCreditPack(admin, session);
+      }
+
+      case "invoice.paid": {
+        const result = await handlePaidInvoice(admin, stripe, event.data.object as Stripe.Invoice);
+        return NextResponse.json({ received: true, ...result });
+      }
+
+      case "invoice.payment_failed": {
+        // Stripe keeps retrying; the subscription goes past_due (Pro stays on)
+        // and, if every retry fails, is cancelled -> customer.subscription.deleted.
+        const invoice = event.data.object as Stripe.Invoice;
+        const sub = invoice.parent?.subscription_details?.subscription;
+        const subscriptionId = typeof sub === "string" ? sub : sub?.id;
+        console.warn(`stripe webhook: payment failed for invoice ${invoice.id} (subscription ${subscriptionId ?? "-"})`);
+        if (subscriptionId) await syncSubscription(admin, stripe, subscriptionId);
+        return NextResponse.json({ received: true });
+      }
+
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted": {
+        await syncSubscription(admin, stripe, (event.data.object as Stripe.Subscription).id);
+        return NextResponse.json({ received: true });
+      }
+
+      default:
+        return NextResponse.json({ received: true });
+    }
+  } catch (e) {
+    // Database or Stripe API failure: ask Stripe to retry (every branch is idempotent).
+    console.error(`stripe webhook: ${event.type} ${event.id} failed:`, e);
+    return NextResponse.json({ error: "Handler failed" }, { status: 500 });
   }
+}
 
-  const session = event.data.object as Stripe.Checkout.Session;
+type Admin = ReturnType<typeof createAdminClient>;
 
+/** $10 credit pack (one-time Checkout payment). Unchanged behaviour from GQ-004. */
+async function handleCreditPack(admin: Admin, session: Stripe.Checkout.Session) {
   // Not paid yet (delayed payment method): wait for async_payment_succeeded.
   if (session.payment_status !== "paid") {
     return NextResponse.json({ received: true, pending: true });
   }
 
   const userId = session.metadata?.user_id;
-  const type = session.metadata?.type;
-
-  // Not one of our sessions, or malformed: retrying won't help, so log and ack.
   if (!userId || !UUID_RE.test(userId)) {
     console.error(`stripe webhook: session ${session.id} has no valid user_id; not granting`);
     return NextResponse.json({ received: true, ignored: "missing_user_id" });
   }
 
-  const nextReset = new Date();
-  nextReset.setMonth(nextReset.getMonth() + 1);
-  nextReset.setDate(1);
-  nextReset.setHours(0, 0, 0, 0);
-
-  let grant: {
-    p_amount: number;
-    p_type: "purchase" | "monthly_reset";
-    p_credits_reset_at?: string;
-    p_plan?: "pro";
-  };
-
-  if (type === "credit_pack") {
-    const credits = Number(session.metadata?.credits ?? CREDIT_PACK_CREDITS);
-    if (!Number.isInteger(credits) || credits <= 0 || credits > 1000) {
-      console.error(`stripe webhook: session ${session.id} has invalid credits metadata; not granting`);
-      return NextResponse.json({ received: true, ignored: "invalid_credits" });
-    }
-    grant = { p_amount: credits, p_type: "purchase" };
-  } else if (type === "pro_subscription") {
-    grant = {
-      p_amount: PRO_MONTHLY_CREDITS,
-      p_type: "monthly_reset",
-      p_credits_reset_at: nextReset.toISOString(),
-      p_plan: "pro",
-    };
-  } else {
-    console.error(`stripe webhook: session ${session.id} has unknown type "${type}"; not granting`);
+  if (session.metadata?.type !== "credit_pack") {
+    console.error(`stripe webhook: session ${session.id} has unknown type "${session.metadata?.type}"; not granting`);
     return NextResponse.json({ received: true, ignored: "unknown_type" });
   }
 
-  const { data, error } = await createAdminClient().rpc("grant_credits", {
+  const credits = Number(session.metadata?.credits ?? CREDIT_PACK_CREDITS);
+  if (!Number.isInteger(credits) || credits <= 0 || credits > 1000) {
+    console.error(`stripe webhook: session ${session.id} has invalid credits metadata; not granting`);
+    return NextResponse.json({ received: true, ignored: "invalid_credits" });
+  }
+
+  const { data, error } = await admin.rpc("grant_credits", {
     p_user_id: userId,
     p_stripe_session_id: session.id,
-    ...grant,
+    p_amount: credits,
+    p_type: "purchase",
   });
 
   // Permanent failures a retry can't fix: the user no longer exists (23503) or
@@ -102,17 +125,11 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({ received: true, ignored: "not_creditable" });
   }
-
-  if (error) {
-    // Database or network failure: ask Stripe to retry (safe — grants are idempotent).
-    console.error(`stripe webhook: grant_credits failed for session ${session.id}:`, error);
-    return NextResponse.json({ error: "Handler failed" }, { status: 500 });
-  }
+  if (error) throw error;
 
   const result = data as { granted: boolean; balance: number | null } | null;
   if (result && !result.granted) {
     console.info(`stripe webhook: session ${session.id} already credited; ignoring repeat delivery`);
   }
-
   return NextResponse.json({ received: true, granted: result?.granted ?? false });
 }

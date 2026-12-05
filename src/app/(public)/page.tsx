@@ -402,7 +402,7 @@ export default async function LandingPage() {
                 <p className="text-sm text-muted-foreground mt-2">Everything you need to get started.</p>
               </div>
               <ul className="space-y-2 flex-1">
-                {["1 Career Analysis", "1 Resume Optimization", "Basic Interview Prep", "Career Plan (1 month)"].map((f) => (
+                {["1 Career Analysis", "1 Resume Optimization", "1 Interview Prep", "1 Career Plan (1 month)"].map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-foreground">
                     <span className="text-accent mt-0.5 shrink-0">✓</span>{f}
                   </li>
@@ -432,9 +432,9 @@ export default async function LandingPage() {
               </div>
               <ul className="space-y-2 flex-1">
                 {[
-                  "All tools unlocked, resets every month",
+                  "50 credits every month, topped up on renewal",
                   "Career Analyses & Resume Optimizations",
-                  "Full Interview Prep (all 7 categories)",
+                  "Interview Prep across all 7 question categories",
                   "Career Plans (1, 3 & 6 months)",
                   "Priority Support",
                 ].map((f) => (
@@ -444,7 +444,7 @@ export default async function LandingPage() {
                 ))}
               </ul>
               <ButtonLink
-                href="/signup?plan=pro"
+                href="/pricing"
                 className="w-full justify-center"
               >
                 Start Pro

@@ -26,6 +26,10 @@ export interface Profile {
   free_interview_prep_used: boolean;
   free_resume_optimization_used: boolean;
   stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  subscription_status: string | null;
+  subscription_current_period_end: string | null;
+  subscription_cancel_at_period_end: boolean;
   created_at: string;
   updated_at: string;
 }
