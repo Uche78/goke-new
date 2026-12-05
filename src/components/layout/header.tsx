@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { Menu, X } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
+import { createClient } from "@/lib/supabase/client";
 
 const NAV_LINKS = [
   { href: "/about", label: "About" },
@@ -14,6 +15,16 @@ const NAV_LINKS = [
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // Public pages are static; check the session in the browser so signed-in
+  // visitors see "Dashboard" instead of "Sign In / Get Started".
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getSession().then(({ data }) => setSignedIn(!!data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => setSignedIn(!!session));
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 80);
@@ -44,6 +55,12 @@ export function Header() {
           ))}
 
           <div className="flex items-center gap-3 ml-2 pl-4 border-l border-black/10">
+            {signedIn ? (
+              <ButtonLink href="/dashboard" style={{ padding: '0.6rem 1.25rem' }}>
+                Dashboard
+              </ButtonLink>
+            ) : (
+            <>
             <ButtonLink
               href="/login"
               variant="outline"
@@ -57,6 +74,8 @@ export function Header() {
             >
               Get Started
             </ButtonLink>
+            </>
+            )}
           </div>
         </div>
 
@@ -85,15 +104,20 @@ export function Header() {
               </Link>
             ))}
             <div className="flex flex-col gap-2 pt-2 border-t border-border">
-              <ButtonLink href="/login" variant="outline" className="w-full justify-center">
-                Sign In
-              </ButtonLink>
-              <ButtonLink
-                href="/get-started"
-                className="w-full justify-center"
-              >
-                Get Started
-              </ButtonLink>
+              {signedIn ? (
+                <ButtonLink href="/dashboard" className="w-full justify-center">
+                  Dashboard
+                </ButtonLink>
+              ) : (
+                <>
+                  <ButtonLink href="/login" variant="outline" className="w-full justify-center">
+                    Sign In
+                  </ButtonLink>
+                  <ButtonLink href="/get-started" className="w-full justify-center">
+                    Get Started
+                  </ButtonLink>
+                </>
+              )}
             </div>
           </nav>
         </div>
