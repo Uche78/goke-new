@@ -2,9 +2,9 @@ import "server-only";
 import { Resend } from "resend";
 import { readableForeground } from "@/lib/org/branding";
 import type { Organization } from "@/types/database";
+import { escapeHtml } from "@/lib/escape-html";
 
-export const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+export { escapeHtml };
 
 /**
  * "Org Name via Goke <address>". The address comes from RESEND_FROM_EMAIL

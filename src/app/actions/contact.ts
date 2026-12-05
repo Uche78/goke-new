@@ -1,59 +1,89 @@
 "use server";
 
 import { Resend } from "resend";
+import { z } from "zod";
+import { CONTACT_REASONS, buildContactEmail, type ContactReason } from "@/lib/contact-email";
+import { hashedClientIp, rateLimit } from "@/lib/rate-limit";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+export type ContactResult = { ok: true } | { ok: false; error: string };
 
-const REASON_LABELS: Record<string, string> = {
-  support: "Individual Support",
-  demo: "Demo Request",
-  partnership: "Partnership Inquiry",
-  other: "Other",
+const reasonKeys = Object.keys(CONTACT_REASONS) as [ContactReason, ...ContactReason[]];
+
+// Server-side copy of the form's rules: server actions are public endpoints,
+// so the browser's validation can be skipped entirely (GQ-015).
+const schema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.email().max(254),
+  reason: z.enum(reasonKeys),
+  message: z.string().trim().min(10).max(5000),
+  // Honeypot: hidden from people, often filled in by bots
+  website: z.string().max(500).optional(),
+});
+
+// Per visitor (hashed IP), and a site-wide cap that protects the Resend quota
+// shared with org invite and intake emails.
+const LIMITS = {
+  burst: { windowSeconds: 10 * 60, max: 3 },
+  daily: { windowSeconds: 24 * 60 * 60, max: 10 },
+  siteDaily: { windowSeconds: 24 * 60 * 60, max: 50 },
 };
 
-export async function sendContactEmail(data: {
-  name: string;
-  email: string;
-  reason: string;
-  message: string;
-}) {
-  const reasonLabel = REASON_LABELS[data.reason] ?? data.reason;
+const UNAVAILABLE = "Sorry, we couldn't send your message right now. Please try again later.";
 
-  const { error } = await resend.emails.send({
-    from: "Goke Contact Form <onboarding@resend.dev>",
-    to: "prdtools78@gmail.com",
-    replyTo: data.email,
-    subject: `[${reasonLabel}] Message from ${data.name}`,
-    html: `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #2a5144;">New message from the Goke contact form</h2>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-          <tr>
-            <td style="padding: 8px 0; color: #666; width: 120px;"><strong>Name</strong></td>
-            <td style="padding: 8px 0; color: #1a1a1a;">${data.name}</td>
-          </tr>
-          <tr>
-            <td style="padding: 8px 0; color: #666;"><strong>Email</strong></td>
-            <td style="padding: 8px 0; color: #1a1a1a;"><a href="mailto:${data.email}">${data.email}</a></td>
-          </tr>
-          <tr>
-            <td style="padding: 8px 0; color: #666;"><strong>Reason</strong></td>
-            <td style="padding: 8px 0; color: #1a1a1a;">${reasonLabel}</td>
-          </tr>
-        </table>
-        <div style="background: #f5f5f5; padding: 16px; border-radius: 8px;">
-          <strong style="color: #666; display: block; margin-bottom: 8px;">Message</strong>
-          <p style="color: #1a1a1a; margin: 0; white-space: pre-wrap;">${data.message}</p>
-        </div>
-        <p style="color: #999; font-size: 12px; margin-top: 24px;">
-          Reply directly to this email to respond to ${data.name}.
-        </p>
-      </div>
-    `,
-  });
+/** "Goke Contact Form <address>", using RESEND_FROM_EMAIL when it is set (a verified-domain address). */
+function contactSender(): string {
+  const configured = process.env.RESEND_FROM_EMAIL?.trim();
+  const address = configured?.match(/<([^>]+)>/)?.[1] ?? configured ?? "onboarding@resend.dev";
+  return `Goke Contact Form <${address}>`;
+}
 
-  if (error) {
-    console.error("Resend error:", error);
-    throw new Error(error.message ?? "Failed to send message. Please try again.");
+export async function sendContactEmail(input: unknown): Promise<ContactResult> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Please check the form and try again." };
   }
+  const { website, ...message } = parsed.data;
+
+  // Bot filled the hidden field: pretend it worked, send nothing
+  if (website?.trim()) return { ok: true };
+
+  const to = process.env.CONTACT_TO_EMAIL?.trim();
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!to || !apiKey) {
+    console.error("contact form not configured: CONTACT_TO_EMAIL and RESEND_API_KEY are required");
+    return { ok: false, error: UNAVAILABLE };
+  }
+
+  const ip = await hashedClientIp();
+  const [burstOk, dailyOk] = await Promise.all([
+    rateLimit(`contact:ip:${ip}:burst`, LIMITS.burst.windowSeconds, LIMITS.burst.max),
+    rateLimit(`contact:ip:${ip}:daily`, LIMITS.daily.windowSeconds, LIMITS.daily.max),
+  ]);
+  if (!burstOk || !dailyOk) {
+    return { ok: false, error: "You've sent several messages recently. Please try again later." };
+  }
+  if (!(await rateLimit("contact:site:daily", LIMITS.siteDaily.windowSeconds, LIMITS.siteDaily.max))) {
+    console.error("contact form: site-wide daily limit reached");
+    return { ok: false, error: UNAVAILABLE };
+  }
+
+  const { subject, html } = buildContactEmail(message);
+  try {
+    const { error } = await new Resend(apiKey).emails.send({
+      from: contactSender(),
+      to,
+      replyTo: message.email,
+      subject,
+      html,
+    });
+    if (error) {
+      console.error("contact form: Resend error:", error);
+      return { ok: false, error: UNAVAILABLE };
+    }
+  } catch (e) {
+    console.error("contact form: send failed:", e);
+    return { ok: false, error: UNAVAILABLE };
+  }
+
+  return { ok: true };
 }
