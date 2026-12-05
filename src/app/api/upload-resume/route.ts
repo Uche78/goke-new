@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   if (!ALLOWED_TYPES.includes(file.type)) {
     return NextResponse.json(
-      { error: "Only PDF files are supported" },
+      { error: "Only PDF or DOCX files are supported" },
       { status: 400 }
     );
   }

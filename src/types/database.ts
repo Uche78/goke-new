@@ -86,6 +86,9 @@ export interface ResumeOptimization {
   job_title: string;
   job_description: string;
   result_json: Json;
+  source_resume_text: string | null;
+  optimized_resume_text: string | null;
+  optimized_resume_generated_at: string | null;
   created_at: string;
 }
 
