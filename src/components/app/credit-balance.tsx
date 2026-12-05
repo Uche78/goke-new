@@ -34,7 +34,7 @@ export function CreditBalance() {
           {isPro ? "Pro" : "Free"}
         </div>
         <span className="text-xs font-semibold tabular-nums">
-          {data.balance}{isPro ? `/${PRO_MONTHLY_CREDITS}` : ""} credits
+          {data.balance} credits
         </span>
       </div>
 

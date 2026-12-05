@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Loader2, ChevronDown, Zap, Star, RefreshCw,
-  CheckCircle2, Square, CheckSquare, UserCircle, Lock, ChevronsUpDown, ExternalLink,
+  CheckCircle2, Square, CheckSquare, UserCircle, ChevronsUpDown, ExternalLink,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { CareerAnalysisResult, CareerPlanResult } from "@/types/ai";
 import { ButtonLink } from "@/components/ui/button-link";
 import { InsufficientCreditsModal } from "@/components/app/insufficient-credits-modal";
-import type { CreditTool } from "@/lib/credits";
+import { CREDIT_COSTS, type CreditTool } from "@/lib/credits";
 import { formatDistanceToNow } from "date-fns";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -506,7 +506,7 @@ export function CareerPlanView({ analysisId, allAnalyses, defaultPathIndex = 0, 
                     Generate {resolvedName ? `${resolvedName}'s` : ""} 1-Month Plan
                   </Button>
                   <p className="text-xs text-muted-foreground">
-                    Upgrade to Pro to unlock 3-month and 6-month plans
+                    3-month and 6-month plans are in their tabs — 2 credits each
                   </p>
                 </>
               ) : (
@@ -567,17 +567,21 @@ export function CareerPlanView({ analysisId, allAnalyses, defaultPathIndex = 0, 
                   ) : (
                     <div className="flex flex-col items-center gap-3 py-12">
                       {!anyLoading && (() => {
-                        const isLocked = plan === "free" && (value === "3mo" || value === "6mo");
-                        if (isLocked) {
+                        // Longer plans aren't generated automatically on the free plan:
+                        // offer them here with their credit cost (open to anyone with credits).
+                        const notYetGenerated = plan === "free" && (value === "3mo" || value === "6mo");
+                        if (notYetGenerated) {
                           return (
                             <div className="w-full max-w-sm rounded-xl border border-border bg-muted/30 p-6 text-center space-y-3">
-                              <Lock size={22} className="mx-auto text-muted-foreground" />
-                              <p className="font-medium text-sm">{label} Plan — Pro only</p>
+                              <p className="font-medium text-sm">{label} Plan</p>
                               <p className="text-xs text-muted-foreground">
-                                Upgrade to Pro to generate 3-month and 6-month career plans.
+                                A longer, step-by-step plan for this career path. Costs {CREDIT_COSTS[`career_plan_${value}`]} credits.
                               </p>
-                              <ButtonLink href="/pricing" className="w-full justify-center">
-                                Upgrade to Pro
+                              <Button className="w-full" onClick={() => getPlan(value)}>
+                                Generate {label} Plan
+                              </Button>
+                              <ButtonLink href="/pricing" variant="ghost" className="w-full justify-center">
+                                Get credits or go Pro
                               </ButtonLink>
                             </div>
                           );
