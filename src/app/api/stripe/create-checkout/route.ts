@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CREDIT_PACK_PRICE_CENTS, CREDIT_PACK_CREDITS } from "@/lib/credits";
+import { siteOrigin } from "@/lib/site-url";
 import {
   BILLING_PROFILE_COLUMNS,
   getOrCreateCustomer,
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
     const stripe = getStripe();
-    const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const origin = siteOrigin(request);
 
     if (product === "pro") {
       const priceId = proPriceId();
