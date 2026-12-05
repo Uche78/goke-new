@@ -3,12 +3,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionUser } from "@/lib/org/access";
 import { getClientAccess, getClientResume } from "@/lib/org/clients";
 import { getClientResumeText } from "@/lib/org/client-tools";
-import { generateOptimizedResumeText } from "@/lib/ai/generate";
-import type { ResumeOptimizationResult } from "@/types/ai";
+import {
+  OPTIMIZATION_DOWNLOAD_COLUMNS,
+  getOrCreateOptimizedResume,
+  optimizedResumeResponse,
+  type OptimizationForDownload,
+} from "@/lib/optimized-resume";
 
 export const maxDuration = 120;
 
-/** Writes out the client's full optimized resume as a .txt download. */
+/** Writes out the client's full optimized resume as a .txt download (generated once, then cached). */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; optId: string }> }) {
   try {
     const { id, optId } = await params;
@@ -20,28 +24,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     const { data: optimization } = await createAdminClient()
       .from("resume_optimizations")
-      .select("job_title, result_json")
+      .select(OPTIMIZATION_DOWNLOAD_COLUMNS)
       .eq("id", optId)
       .eq("client_id", id)
-      .maybeSingle();
+      .maybeSingle<OptimizationForDownload>();
     if (!optimization) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    const [resume, originalResumeText] = await Promise.all([getClientResume(id), getClientResumeText(id)]);
+    const [resume, result] = await Promise.all([
+      getClientResume(id),
+      getOrCreateOptimizedResume(optimization, {
+        rateLimitKey: `resume-download:user:${user.id}`,
+        loadFallbackResumeText: () => getClientResumeText(id),
+      }),
+    ]);
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
-    const text = await generateOptimizedResumeText({
-      originalResumeText: originalResumeText ?? "",
-      result: optimization.result_json as ResumeOptimizationResult,
-      jobTitle: optimization.job_title,
-    });
-    if (!text) return NextResponse.json({ error: "Couldn't write the resume. Please try again." }, { status: 500 });
-
-    const base = (resume?.file_name ?? "resume").replace(/\.(pdf|docx)$/i, "").replace(/[^\w.-]+/g, "_");
-    return new Response(text, {
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="optimized_${base}.txt"`,
-      },
-    });
+    return optimizedResumeResponse(result.text, resume?.file_name);
   } catch (e) {
     console.error("org optimized resume download error:", e);
     return NextResponse.json({ error: "Download failed. Please try again." }, { status: 500 });

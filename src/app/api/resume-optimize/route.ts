@@ -134,6 +134,8 @@ export async function POST(request: Request) {
             job_title: jobTitle,
             job_description: jobDescription,
             result_json: resultJson,
+            // The download builds the full resume from this (GQ-013)
+            source_resume_text: resume.text.replace(/\u0000/g, "").slice(0, 20000),
           })
           .select("id")
           .single();
