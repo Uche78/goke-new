@@ -5,12 +5,7 @@ import { useState, useEffect } from "react";
 import { Menu, X } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
 import { createClient } from "@/lib/supabase/client";
-
-const NAV_LINKS = [
-  { href: "/about", label: "About" },
-  { href: "/blog", label: "Blog" },
-  { href: "/partners", label: "For Organizations" },
-];
+import { NAV_LINKS } from "@/components/layout/nav-links";
 
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);

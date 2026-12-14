@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 interface LinkedInButtonProps {
   mode: "signin" | "signup";
   /** Same-site path to land on after sign-in */
   next?: string | null;
+  className?: string;
 }
 
-export function LinkedInButton({ mode, next }: LinkedInButtonProps) {
+export function LinkedInButton({ mode, next, className }: LinkedInButtonProps) {
   const [loading, setLoading] = useState(false);
 
   const handleLinkedIn = async () => {
@@ -29,7 +31,7 @@ export function LinkedInButton({ mode, next }: LinkedInButtonProps) {
   return (
     <Button
       variant="outline"
-      className="w-full gap-2"
+      className={cn("w-full gap-2", className)}
       onClick={handleLinkedIn}
       disabled={loading}
       type="button"

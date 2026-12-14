@@ -11,15 +11,6 @@ import { Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { LinkedInButton } from "./linkedin-button";
 import { AuthPanel } from "./auth-panel";
 import { createClient } from "@/lib/supabase/client";
@@ -117,83 +108,70 @@ export function SignupForm() {
     );
   }
 
+  const field = "h-11 rounded-full px-5";
+
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl font-bold">Create your account</CardTitle>
-        <CardDescription>
-          Start your career journey in Canada today
-        </CardDescription>
-      </CardHeader>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-4xl font-bold tracking-tight text-foreground">Create your account</h1>
+        <p className="text-4xl font-bold tracking-tight text-muted-foreground/50">Start moving forward</p>
+      </div>
 
-      <CardContent className="space-y-4">
-        <LinkedInButton mode="signup" next={redirectTo} />
+      <div className="space-y-4">
+        <LinkedInButton mode="signup" next={redirectTo} className="h-11 rounded-full" />
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <Separator />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">
-              Or sign up with email
-            </span>
-          </div>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          or
+          <span className="h-px flex-1 bg-border" />
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              autoComplete="email"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="text-sm text-destructive">{errors.email.message}</p>
-            )}
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="email" className="sr-only">
+              Email
+            </Label>
+            <Input id="email" type="email" placeholder="Email address" autoComplete="email" className={field} {...register("email")} />
+            {errors.email && <p className="px-2 text-sm text-destructive">{errors.email.message}</p>}
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="password" className="sr-only">
+              Password
+            </Label>
             <Input
               id="password"
               type="password"
-              placeholder="At least 8 characters"
+              placeholder="Password (at least 8 characters)"
               autoComplete="new-password"
+              className={field}
               {...register("password")}
             />
-            {errors.password && (
-              <p className="text-sm text-destructive">
-                {errors.password.message}
-              </p>
-            )}
+            {errors.password && <p className="px-2 text-sm text-destructive">{errors.password.message}</p>}
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm Password</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirmPassword" className="sr-only">
+              Confirm password
+            </Label>
             <Input
               id="confirmPassword"
               type="password"
-              placeholder="••••••••"
+              placeholder="Confirm password"
               autoComplete="new-password"
+              className={field}
               {...register("confirmPassword")}
             />
-            {errors.confirmPassword && (
-              <p className="text-sm text-destructive">
-                {errors.confirmPassword.message}
-              </p>
-            )}
+            {errors.confirmPassword && <p className="px-2 text-sm text-destructive">{errors.confirmPassword.message}</p>}
           </div>
 
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" className="h-11 w-full rounded-full" disabled={loading}>
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Create Account
+            Create account
           </Button>
         </form>
 
-        <p className="text-xs text-center text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           By signing up, you agree to our{" "}
           <Link href="/terms" className="underline hover:text-foreground">
             Terms of Service
@@ -204,19 +182,17 @@ export function SignupForm() {
           </Link>
           .
         </p>
-      </CardContent>
+      </div>
 
-      <CardFooter className="flex justify-center">
-        <p className="text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link
-            href={redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login"}
-            className="font-medium text-primary hover:underline"
-          >
-            Sign in
-          </Link>
-        </p>
-      </CardFooter>
-    </Card>
+      <p className="text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link
+          href={redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login"}
+          className="font-medium text-primary hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
+    </div>
   );
 }
