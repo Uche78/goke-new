@@ -1,14 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { TimerOff } from "lucide-react";
 import { getSessionUser } from "@/lib/org/access";
 import { UpdatePasswordForm } from "@/components/auth/update-password-form";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AuthPanel, BackToSignIn } from "@/components/auth/auth-panel";
+import { ButtonLink } from "@/components/ui/button-link";
 
 export const metadata: Metadata = {
   title: "Set a New Password",
@@ -24,19 +19,16 @@ export default async function UpdatePasswordPage() {
 
   if (!user) {
     return (
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">Link expired</CardTitle>
-          <CardDescription>
-            This password reset link has expired or has already been used.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-center">
-          <Link href="/forgot-password" className="text-sm font-medium text-accent hover:underline">
-            Request a new reset link
-          </Link>
-        </CardContent>
-      </Card>
+      <AuthPanel
+        icon={TimerOff}
+        title="Link expired"
+        description="This password reset link has expired or has already been used. Reset links work once and expire after an hour."
+      >
+        <ButtonLink href="/forgot-password" className="w-full">
+          Send me a new link
+        </ButtonLink>
+        <BackToSignIn />
+      </AuthPanel>
     );
   }
 
