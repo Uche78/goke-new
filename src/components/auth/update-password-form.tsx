@@ -6,17 +6,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AuthPanel } from "@/components/auth/auth-panel";
 import { createClient } from "@/lib/supabase/client";
 
 // Same rule as signup (signup-form.tsx)
@@ -59,54 +53,41 @@ export function UpdatePasswordForm({ email }: { email: string | null }) {
   };
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl font-bold">Set a new password</CardTitle>
-        <CardDescription>
-          {email ? (
-            <>
-              Choose a new password for <span className="font-medium text-foreground">{email}</span>.
-            </>
+    <AuthPanel
+      icon={LockKeyhole}
+      title="Set a new password"
+      description={
+        email ? (
+          <>
+            Choose a new password for <span className="font-medium text-foreground">{email}</span>.
+          </>
+        ) : (
+          "Choose a new password for your account."
+        )
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="password">New password</Label>
+          <Input id="password" type="password" autoComplete="new-password" {...register("password")} />
+          {errors.password ? (
+            <p className="text-sm text-destructive">{errors.password.message}</p>
           ) : (
-            "Choose a new password for your account."
+            <p className="text-xs text-muted-foreground">At least 8 characters.</p>
           )}
-        </CardDescription>
-      </CardHeader>
+        </div>
 
-      <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="password">New password</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p className="text-sm text-destructive">{errors.password.message}</p>
-            )}
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirmPassword">Confirm new password</Label>
+          <Input id="confirmPassword" type="password" autoComplete="new-password" {...register("confirmPassword")} />
+          {errors.confirmPassword && <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>}
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm new password</Label>
-            <Input
-              id="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              {...register("confirmPassword")}
-            />
-            {errors.confirmPassword && (
-              <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
-            )}
-          </div>
-
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Update Password
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Save new password
+        </Button>
+      </form>
+    </AuthPanel>
   );
 }
