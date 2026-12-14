@@ -66,6 +66,7 @@ export default async function IntakeLinksPage({ params }: { params: Promise<{ sl
             orgId={org.id}
             admins={admins}
             clientLimit={org.clients_per_admin_limit}
+            defaultAdminId={access.role === "admin" ? access.userId : undefined}
             ttlOptions={INTAKE_TTL_OPTIONS}
             defaultTtl={DEFAULT_INTAKE_TTL_DAYS}
           />

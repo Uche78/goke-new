@@ -51,7 +51,7 @@ export async function acceptInvite(token: string): Promise<ActionResult<{ slug: 
       .insert({ organization_id: org.id, user_id: user.id, role: invite.role }));
   } else if ((existing.role as OrgRole) === "admin" && invite.role === "owner") {
     // Upgrade only — never downgrade an owner through an admin invite
-    ({ error } = await admin.from("organization_members").update({ role: "owner" }).eq("id", existing.id));
+    ({ error } = await admin.from("organization_members").update({ role: "owner", full_access: false }).eq("id", existing.id));
   }
 
   if (error) {

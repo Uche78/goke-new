@@ -46,6 +46,8 @@ export interface OrgAccess {
   userId: string;
   /** The user's membership role, or null for a platform admin who isn't a member. */
   role: OrgRole | null;
+  /** An admin the owner has given owner-level access */
+  fullAccess: boolean;
   isPlatformAdmin: boolean;
 }
 
@@ -75,7 +77,7 @@ async function resolveAccess(org: Organization | null, userId: string): Promise<
   const [{ data: member }, platform] = await Promise.all([
     createAdminClient()
       .from("organization_members")
-      .select("role")
+      .select("role, full_access")
       .eq("organization_id", org.id)
       .eq("user_id", userId)
       .maybeSingle(),
@@ -84,7 +86,7 @@ async function resolveAccess(org: Organization | null, userId: string): Promise<
 
   const role = (member?.role as OrgRole | undefined) ?? null;
   if (!role && !platform) return null;
-  return { org, userId, role, isPlatformAdmin: platform };
+  return { org, userId, role, fullAccess: role === "admin" && !!member?.full_access, isPlatformAdmin: platform };
 }
 
 export const getOrgAccessBySlug = cache(async (slug: string, userId: string) => {
@@ -115,8 +117,14 @@ export async function requireOrgAccess(slug: string) {
 
 // ─── Permission rules ─────────────────────────────────────────────────────────
 
-/** Owners and platform admins manage the org's admins. */
-export const canManageMembers = (a: OrgAccess) => a.role === "owner" || a.isPlatformAdmin;
+/**
+ * Owner-level access: all clients, all admins, usage, intake links and branding.
+ * Owners, full-access admins and platform admins.
+ */
+export const canManageMembers = (a: OrgAccess) => a.role === "owner" || a.fullAccess || a.isPlatformAdmin;
+
+/** Granting full access, and removing a full-access admin, stays with the owner and platform admins. */
+export const canGrantFullAccess = (a: OrgAccess) => a.role === "owner" || a.isPlatformAdmin;
 
 /** Owners invite admins; only platform admins invite owners. */
 export const canInviteRole = (a: OrgAccess, role: OrgRole) =>

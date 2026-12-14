@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  canGrantFullAccess,
   canInviteRole,
   canManageMembers,
   getOrgAccessById,
@@ -242,7 +243,7 @@ export async function removeMember(memberId: string): Promise<ActionResult> {
   const admin = createAdminClient();
   const { data: member } = await admin
     .from("organization_members")
-    .select("id, organization_id, user_id, role")
+    .select("id, organization_id, user_id, role, full_access")
     .eq("id", memberId)
     .maybeSingle();
   if (!member) return { ok: false, error: "That member no longer exists." };
@@ -250,14 +251,58 @@ export async function removeMember(memberId: string): Promise<ActionResult> {
   const access = await getAccess(member.organization_id);
   if (!access || !canManageMembers(access)) return FORBIDDEN;
 
-  // Owners can remove admins; only platform admins can remove owners
+  // Owners can remove admins; only platform admins can remove owners;
+  // a full-access admin can't remove another full-access admin
   if ((member.role as OrgRole) === "owner" && !access.isPlatformAdmin) return FORBIDDEN;
+  if (member.full_access && !canGrantFullAccess(access)) return FORBIDDEN;
   if (member.user_id === access.userId && !access.isPlatformAdmin) {
     return { ok: false, error: "You can't remove yourself." };
   }
 
   const { error } = await admin.from("organization_members").delete().eq("id", member.id);
   if (error) return { ok: false, error: friendlyDbError(error, "Couldn't remove this member.") };
+
+  revalidateMemberPages(access);
+  return { ok: true, data: null };
+}
+
+// ─── Full access (owner-level access for one admin) ──────────────────────────
+
+export async function setMemberFullAccess(memberId: string, fullAccess: boolean): Promise<ActionResult> {
+  if (!z.uuid().safeParse(memberId).success) return FORBIDDEN;
+  const admin = createAdminClient();
+  const { data: member } = await admin
+    .from("organization_members")
+    .select("id, organization_id, user_id, role, full_access")
+    .eq("id", memberId)
+    .maybeSingle();
+  if (!member) return { ok: false, error: "That member no longer exists." };
+
+  const access = await getAccess(member.organization_id);
+  if (!access || !canGrantFullAccess(access)) return FORBIDDEN;
+  if (!isOrgWritable(access)) return SUSPENDED;
+  if ((member.role as OrgRole) !== "admin") return { ok: false, error: "Only admins can be given full access." };
+  if (member.full_access === fullAccess) return { ok: true, data: null };
+
+  if (fullAccess) {
+    const { data: current } = await admin
+      .from("organization_members")
+      .select("id")
+      .eq("organization_id", member.organization_id)
+      .eq("full_access", true)
+      .maybeSingle();
+    if (current) {
+      return { ok: false, error: "Only one admin can have full access. Turn it off for the current admin first." };
+    }
+  }
+
+  const { error } = await admin.from("organization_members").update({ full_access: fullAccess }).eq("id", member.id);
+  if (error) {
+    if (error.code === "23505") {
+      return { ok: false, error: "Only one admin can have full access. Turn it off for the current admin first." };
+    }
+    return { ok: false, error: friendlyDbError(error, "Couldn't update this admin's access.") };
+  }
 
   revalidateMemberPages(access);
   return { ok: true, data: null };

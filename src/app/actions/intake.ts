@@ -49,11 +49,12 @@ export async function createIntakeLink(
   const v = parsed.data;
 
   let adminId: string;
-  if (access.role === "admin") adminId = user.id;
-  else if (canManageMembers(access)) {
-    if (!v.adminId) return { ok: false, error: "Choose which admin new clients will belong to." };
-    adminId = v.adminId;
-  } else return FORBIDDEN;
+  if (canManageMembers(access)) {
+    if (v.adminId) adminId = v.adminId;
+    else if (access.role === "admin") adminId = user.id;
+    else return { ok: false, error: "Choose which admin new clients will belong to." };
+  } else if (access.role === "admin") adminId = user.id;
+  else return FORBIDDEN;
 
   const db = createAdminClient();
   const { data: member } = await db

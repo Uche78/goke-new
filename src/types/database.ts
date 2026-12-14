@@ -132,6 +132,8 @@ export interface OrganizationMember {
   organization_id: string;
   user_id: string;
   role: OrgRole;
+  /** Owner-level access for one admin (always false for owners) */
+  full_access: boolean;
   created_at: string;
 }
 

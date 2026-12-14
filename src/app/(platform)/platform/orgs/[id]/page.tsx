@@ -103,6 +103,7 @@ export default async function PlatformOrgPage({ params }: { params: Promise<{ id
           pendingAdminInvites={members.pendingAdminInvites}
           currentUserId={user.id}
           isPlatformAdmin
+          canGrantFullAccess
           writable
         />
       </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { canManageMembers, isOrgWritable, requireOrgAccess } from "@/lib/org/access";
+import { canGrantFullAccess, canManageMembers, isOrgWritable, requireOrgAccess } from "@/lib/org/access";
 import { getOrgMembersData } from "@/lib/org/members";
 import { MembersPanel } from "@/components/org/members-panel";
 
@@ -31,6 +31,7 @@ export default async function OrgAdminsPage({ params }: { params: Promise<{ slug
         pendingAdminInvites={data.pendingAdminInvites}
         currentUserId={access.userId}
         isPlatformAdmin={access.isPlatformAdmin}
+        canGrantFullAccess={canGrantFullAccess(access)}
         writable={isOrgWritable(access)}
       />
     </div>

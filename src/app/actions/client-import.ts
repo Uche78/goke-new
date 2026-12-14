@@ -52,13 +52,14 @@ async function analyzeImport(
   if (!Array.isArray(rawRows) || rawRows.length === 0) return { ok: false, error: "There are no rows to import." };
   if (rawRows.length > MAX_IMPORT_ROWS) return { ok: false, error: `Import up to ${MAX_IMPORT_ROWS} clients at a time.` };
 
-  // Admins import to themselves; owners and platform admins pick the admin
+  // Admins import to themselves; owners, full-access admins and platform admins pick the admin
   let adminId: string;
-  if (access.role === "admin") adminId = user.id;
-  else if (canManageMembers(access)) {
-    if (!assignedAdminId) return { ok: false, error: "Choose which admin these clients belong to." };
-    adminId = assignedAdminId;
-  } else return { ok: false, error: "You don't have permission to do that." };
+  if (canManageMembers(access)) {
+    if (assignedAdminId) adminId = assignedAdminId;
+    else if (access.role === "admin") adminId = user.id;
+    else return { ok: false, error: "Choose which admin these clients belong to." };
+  } else if (access.role === "admin") adminId = user.id;
+  else return { ok: false, error: "You don't have permission to do that." };
 
   const db = createAdminClient();
   const emails = rawRows

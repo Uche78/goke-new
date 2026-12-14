@@ -38,7 +38,7 @@ export default async function OrgLayout({
     .maybeSingle();
 
   const roleLabel =
-    access.role === "owner" ? "Organization owner" : access.role === "admin" ? "Admin" : "Goke platform admin";
+    access.role === "owner" ? "Organization owner" : access.role === "admin" ? (access.fullAccess ? "Admin · Full access" : "Admin") : "Goke platform admin";
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen" style={orgThemeStyle(org.brand_color)}>
