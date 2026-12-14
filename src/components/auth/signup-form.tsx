@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { LinkedInButton } from "./linkedin-button";
+import { AuthPanel } from "./auth-panel";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 
@@ -42,6 +43,7 @@ export function SignupForm() {
   const searchParams = useSearchParams();
   const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
   const [loading, setLoading] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const {
     register,
@@ -55,11 +57,13 @@ export function SignupForm() {
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data: result, error } = await supabase.auth.signUp({
       email: data.email,
       password: data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback${redirectTo ? `?next=${encodeURIComponent(redirectTo)}` : ""}`,
+        // The confirmation email builds its link from this ({{ .RedirectTo }}), adding the
+        // token hash, so it always carries a query string. See /auth/confirm.
+        emailRedirectTo: `${window.location.origin}/auth/confirm?next=${encodeURIComponent(redirectTo ?? "/dashboard")}`,
       },
     });
 
@@ -69,9 +73,49 @@ export function SignupForm() {
       return;
     }
 
-    toast.success("Check your email to confirm your account!");
-    router.push(redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login");
+    // Email confirmation turned off: already signed in
+    if (result.session) {
+      router.push(redirectTo ?? "/dashboard");
+      router.refresh();
+      return;
+    }
+
+    setSentTo(data.email);
+    setLoading(false);
   };
+
+  if (sentTo) {
+    return (
+      <AuthPanel
+        icon={MailCheck}
+        title="Confirm your email"
+        description={
+          <>
+            We&apos;ve sent a link to <span className="font-medium text-foreground">{sentTo}</span>. Click it to finish
+            creating your Goke account.
+          </>
+        }
+      >
+        <ul className="space-y-2 rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+          <li>You can open the link on any device, such as your phone.</li>
+          <li>Not there after a few minutes? Check your spam or junk folder.</li>
+          <li>Wrong email? Go back and sign up again with the right one.</li>
+        </ul>
+        <Button variant="outline" className="w-full" onClick={() => setSentTo(null)}>
+          Back to sign up
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          Already confirmed?{" "}
+          <Link
+            href={redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login"}
+            className="font-medium text-primary hover:underline"
+          >
+            Sign in
+          </Link>
+        </p>
+      </AuthPanel>
+    );
+  }
 
   return (
     <Card className="w-full max-w-md">
