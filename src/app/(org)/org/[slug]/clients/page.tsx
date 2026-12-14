@@ -71,7 +71,8 @@ export default async function ClientsPage({
   const total = count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const writable = isOrgWritable(access);
-  const atLimit = isAdmin && (myActive ?? 0) >= org.clients_per_admin_limit;
+  // Full-access admins can still add clients to other admins
+  const atLimit = isAdmin && !isManager && (myActive ?? 0) >= org.clients_per_admin_limit;
 
   const href = (overrides: Partial<SearchParams>) => {
     const next = new URLSearchParams();

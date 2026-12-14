@@ -61,14 +61,15 @@ export async function createOrgClient(orgId: string, formData: FormData): Promis
   const fields = readClientFields(formData);
   if (!fields.success) return { ok: false, error: fields.error.issues[0].message };
 
-  // Admins add clients to themselves; owners and platform admins pick the admin
+  // Admins add clients to themselves; owners, full-access admins and platform admins pick the admin
   let assignedAdminId: string;
-  if (access.role === "admin") {
-    assignedAdminId = user.id;
-  } else if (canManageMembers(access)) {
+  if (canManageMembers(access)) {
     const picked = formData.get("assignedAdminId");
-    if (typeof picked !== "string" || !picked) return { ok: false, error: "Choose which admin this client belongs to." };
-    assignedAdminId = picked;
+    if (typeof picked === "string" && picked) assignedAdminId = picked;
+    else if (access.role === "admin") assignedAdminId = user.id;
+    else return { ok: false, error: "Choose which admin this client belongs to." };
+  } else if (access.role === "admin") {
+    assignedAdminId = user.id;
   } else {
     return FORBIDDEN;
   }

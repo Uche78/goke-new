@@ -19,7 +19,7 @@ export default async function NewClientPage({ params }: { params: Promise<{ slug
   if (!isOrgWritable(access) || (!isManager && access.role !== "admin")) notFound();
 
   // Admins at their limit get a clear message instead of a form that will fail
-  if (access.role === "admin") {
+  if (access.role === "admin" && !isManager) {
     const { count } = await createAdminClient()
       .from("clients")
       .select("id", { count: "exact", head: true })
@@ -52,7 +52,7 @@ export default async function NewClientPage({ params }: { params: Promise<{ slug
           <CardTitle>Add a client</CardTitle>
         </CardHeader>
         <CardContent>
-          <ClientForm orgId={org.id} slug={slug} admins={admins} clientLimit={org.clients_per_admin_limit} />
+          <ClientForm orgId={org.id} slug={slug} admins={admins} defaultAdminId={access.role === "admin" ? access.userId : undefined} clientLimit={org.clients_per_admin_limit} />
         </CardContent>
       </Card>
     </div>

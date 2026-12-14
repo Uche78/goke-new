@@ -34,7 +34,7 @@ export default async function ImportClientsPage({ params }: { params: Promise<{ 
       {isManager && admins?.length === 0 ? (
         <p className="text-sm text-muted-foreground">Invite an admin first. Clients are always assigned to an admin.</p>
       ) : (
-        <ClientImport orgId={access.org.id} slug={slug} admins={admins} clientLimit={access.org.clients_per_admin_limit} />
+        <ClientImport orgId={access.org.id} slug={slug} admins={admins} defaultAdminId={access.role === "admin" ? access.userId : undefined} clientLimit={access.org.clients_per_admin_limit} />
       )}
     </div>
   );

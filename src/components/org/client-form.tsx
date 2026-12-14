@@ -44,10 +44,12 @@ interface Props {
   client?: Client;
   /** Owners/platform admins choose the admin; omitted for admins adding their own clients */
   admins?: AdminWithLoad[];
+  /** Pre-selected admin (a full-access admin defaults to themselves) */
+  defaultAdminId?: string;
   clientLimit: number;
 }
 
-export function ClientForm({ orgId, slug, client, admins, clientLimit }: Props) {
+export function ClientForm({ orgId, slug, client, admins, defaultAdminId, clientLimit }: Props) {
   const router = useRouter();
   const editing = !!client;
   const [fields, setFields] = useState<Fields>(fromClient(client));
@@ -58,7 +60,7 @@ export function ClientForm({ orgId, slug, client, admins, clientLimit }: Props) 
   }, [fields]);
   const [resume, setResume] = useState<File | null>(null);
   const [prefilled, setPrefilled] = useState<string[]>([]);
-  const [assignedAdminId, setAssignedAdminId] = useState("");
+  const [assignedAdminId, setAssignedAdminId] = useState(defaultAdminId ?? "");
   const [reading, startReading] = useTransition();
   const [saving, startSaving] = useTransition();
 

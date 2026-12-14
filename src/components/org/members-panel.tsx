@@ -23,6 +23,7 @@ import {
   removeMember,
   resendInvite,
   revokeInvite,
+  setMemberFullAccess,
   type InviteResult,
 } from "@/app/actions/org-members";
 import type { InviteRow, MemberRow } from "@/lib/org/members";
@@ -40,12 +41,14 @@ interface Props {
   currentUserId: string;
   /** Platform admins can invite and remove owners */
   isPlatformAdmin: boolean;
+  /** Owners and platform admins can give one admin full access */
+  canGrantFullAccess: boolean;
   /** False when the org is suspended (and the viewer isn't a platform admin) */
   writable: boolean;
 }
 
 export function MembersPanel(props: Props) {
-  const { orgId, members, invites, seatLimit, adminCount, pendingAdminInvites, currentUserId, isPlatformAdmin, writable } = props;
+  const { orgId, members, invites, seatLimit, adminCount, pendingAdminInvites, currentUserId, isPlatformAdmin, canGrantFullAccess, writable } = props;
   const router = useRouter();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [linkResult, setLinkResult] = useState<{ email: string; url: string; emailSent: boolean } | null>(null);
@@ -87,7 +90,28 @@ export function MembersPanel(props: Props) {
   };
 
   const canRemove = (m: MemberRow) =>
-    writable && (isPlatformAdmin || (m.role === "admin" && m.userId !== currentUserId));
+    writable &&
+    (isPlatformAdmin || (m.role === "admin" && m.userId !== currentUserId && (!m.fullAccess || canGrantFullAccess)));
+
+  const fullAccessHolder = members.find((m) => m.fullAccess);
+
+  const onToggleFullAccess = (m: MemberRow, next: boolean) => {
+    const name = m.name ?? m.email ?? "this admin";
+    const message = next
+      ? `Give ${name} full access?\n\nThey'll see all clients and admins, can invite and remove admins, reassign clients, view usage and change the organization's name, logo and colour. You can turn this off at any time.`
+      : `Turn off full access for ${name}?\n\nThey'll only see their own clients again.`;
+    if (!window.confirm(message)) return;
+    setBusyId(m.id);
+    startTransition(async () => {
+      const result = await setMemberFullAccess(m.id, next);
+      if (!result.ok) toast.error(result.error);
+      else {
+        toast.success(next ? `${name} now has full access` : `Full access turned off for ${name}`);
+        router.refresh();
+      }
+      setBusyId(null);
+    });
+  };
 
   const canActOnInvite = (i: InviteRow) => writable && (isPlatformAdmin || i.role === "admin");
 
@@ -135,6 +159,7 @@ export function MembersPanel(props: Props) {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-medium truncate">{m.name ?? m.email ?? "Unknown user"}</p>
                       <Badge variant={m.role === "owner" ? "default" : "secondary"}>{ROLE_LABELS[m.role]}</Badge>
+                      {m.fullAccess && <Badge variant="outline">Full access</Badge>}
                       {m.userId === currentUserId && <Badge variant="outline">You</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
@@ -143,6 +168,30 @@ export function MembersPanel(props: Props) {
                       joined {formatDistanceToNow(new Date(m.joinedAt), { addSuffix: true })}
                     </p>
                   </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                  {canGrantFullAccess && writable && m.role === "admin" && (
+                    <label
+                      className="flex items-center gap-2 text-sm text-muted-foreground"
+                      title={
+                        fullAccessHolder && fullAccessHolder.id !== m.id
+                          ? "Only one admin can have full access. Turn it off for the current admin first."
+                          : "Sees all clients and admins, like the owner"
+                      }
+                    >
+                      {busyId === m.id ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={m.fullAccess}
+                          disabled={busyId !== null || (!!fullAccessHolder && fullAccessHolder.id !== m.id)}
+                          onChange={(e) => onToggleFullAccess(m, e.target.checked)}
+                          className="h-4 w-4 accent-[var(--accent)] disabled:opacity-50"
+                        />
+                      )}
+                      Full access
+                    </label>
+                  )}
                   {canRemove(m) && (
                     <Button
                       variant="ghost"
@@ -154,6 +203,7 @@ export function MembersPanel(props: Props) {
                       Remove
                     </Button>
                   )}
+                  </div>
                 </li>
               ))}
             </ul>

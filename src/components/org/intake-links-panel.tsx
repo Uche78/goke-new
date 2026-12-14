@@ -15,16 +15,18 @@ interface Props {
   /** Owners and platform admins pick the admin; null for admins */
   admins: { userId: string; name: string; activeClients: number }[] | null;
   clientLimit: number;
+  /** Pre-selected admin (a full-access admin defaults to themselves) */
+  defaultAdminId?: string;
   ttlOptions: readonly number[];
   defaultTtl: number;
 }
 
-export function CreateIntakeLink({ orgId, admins, clientLimit, ttlOptions, defaultTtl }: Props) {
+export function CreateIntakeLink({ orgId, admins, clientLimit, defaultAdminId, ttlOptions, defaultTtl }: Props) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [ttl, setTtl] = useState(String(defaultTtl));
-  const [adminId, setAdminId] = useState("");
+  const [adminId, setAdminId] = useState(defaultAdminId ?? "");
   const [created, setCreated] = useState<{ url: string; emailed: boolean | null; email: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();

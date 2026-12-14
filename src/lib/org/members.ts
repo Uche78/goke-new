@@ -8,6 +8,8 @@ export interface MemberRow {
   name: string | null;
   email: string | null;
   role: OrgRole;
+  /** An admin with owner-level access */
+  fullAccess: boolean;
   joinedAt: string;
   activeClients: number;
 }
@@ -35,7 +37,7 @@ export async function getOrgMembersData(orgId: string): Promise<OrgMembersData> 
   const [{ data: members }, { data: invites }, { data: clients }] = await Promise.all([
     admin
       .from("organization_members")
-      .select("id, user_id, role, created_at")
+      .select("id, user_id, role, full_access, created_at")
       .eq("organization_id", orgId)
       .order("created_at", { ascending: true }),
     admin
@@ -85,6 +87,7 @@ export async function getOrgMembersData(orgId: string): Promise<OrgMembersData> 
     name: nameById.get(m.user_id) ?? null,
     email: emailById.get(m.user_id) ?? null,
     role: m.role as OrgRole,
+    fullAccess: m.role === "admin" && !!m.full_access,
     joinedAt: m.created_at,
     activeClients: clientCounts.get(m.user_id) ?? 0,
   }));

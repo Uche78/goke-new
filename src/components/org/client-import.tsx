@@ -16,15 +16,17 @@ interface Props {
   slug: string;
   /** Owners and platform admins pick the admin; admins import to themselves */
   admins: { userId: string; name: string; activeClients: number }[] | null;
+  /** Pre-selected admin (a full-access admin defaults to themselves) */
+  defaultAdminId?: string;
   clientLimit: number;
 }
 
-export function ClientImport({ orgId, slug, admins, clientLimit }: Props) {
+export function ClientImport({ orgId, slug, admins, defaultAdminId, clientLimit }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<RawImportRow[] | null>(null);
   const [ignored, setIgnored] = useState<string[]>([]);
-  const [adminId, setAdminId] = useState("");
+  const [adminId, setAdminId] = useState(defaultAdminId ?? "");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [done, setDone] = useState<{ imported: number; skipped: number } | null>(null);
   const [checking, startChecking] = useTransition();
