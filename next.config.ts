@@ -57,7 +57,7 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   },
   // Stripe Checkout and LinkedIn sign-in are full-page redirects, not pop-ups
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
@@ -74,6 +74,8 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "6mb" },
   },
   images: {
+    // 75 is the default; 90 is used for the login/sign-up photo
+    qualities: [75, 90],
     remotePatterns: [
       { protocol: "https", hostname: "*.supabase.co" },
     ],
@@ -93,13 +95,17 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
-      {
-        // Next.js hashed static assets — cache forever
-        source: "/_next/static/(.*)",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-        ],
-      },
+      // Next.js hashed static assets — cache forever. Production only: in dev the
+      // chunk names aren't hashed, so this made browsers keep running old code
+      // after changes or a restart.
+      ...(process.env.NODE_ENV === "production"
+        ? [
+            {
+              source: "/_next/static/(.*)",
+              headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+          ]
+        : []),
       {
         // Public images, fonts, and other static files
         source: "/(.*\\.(?:jpg|jpeg|png|webp|svg|ico|woff|woff2|ttf|otf))",
